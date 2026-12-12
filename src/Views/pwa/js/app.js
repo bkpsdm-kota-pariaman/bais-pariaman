@@ -2,7 +2,7 @@
 
 const ORIGIN_SERVER_URL = "https://lila.pariamankota.go.id/bais-pariaman";
 const API_BASE_URL = `${ORIGIN_SERVER_URL}/api`;
-const APP_VERSION = 'v6.2.63'; // <-- EDIT VERSI APLIKASI SECARA MANUAL DI SINI
+const APP_VERSION = 'v6.2.64'; // <-- EDIT VERSI APLIKASI SECARA MANUAL DI SINI
 
 /**
  * =================================================================
@@ -1946,6 +1946,43 @@ async function handleJwtValidation(jwt) {
 }
 
 /**
+ * Menandai error dari Worker dengan status HTTP-nya, sehingga keputusan fallback
+ * tidak bergantung pada teks pesan.
+ * @param {string} message
+ * @param {number} status Kode HTTP dari response Worker (0 jika tidak ada response).
+ */
+function workerErrorWithStatus(message, status) {
+    const error = new Error(message);
+    error.workerStatus = status;
+    return error;
+}
+
+// Nama error jaringan yang dipakai berbagai mesin browser/WebView.
+// Safari/iOS memakai "Load failed", sebagian WebView Android memakai
+// "net::ERR_*". Semuanya harus dianggap gagal jaringan → fallback ke server PHP.
+const WORKER_NETWORK_ERROR_PATTERN = /failed to fetch|networkerror|network error|load failed|net::err_|err_connection|err_timed_out|err_internet_disconnected|err_name_not_resolved|timed? ?out|aborterror/i;
+
+/**
+ * Menentukan apakah kegagalan pemanggilan Worker boleh di-fallback ke server PHP.
+ * Semua HTTP 5xx dan kegagalan jaringan wajib fallback.
+ * 4xx yang dikirim Worker (403/422 dsb.) adalah jawaban bisnis → tidak di-fallback.
+ * @param {Error} error
+ * @returns {boolean}
+ */
+function isWorkerFallbackError(error) {
+    if (!error) return false;
+    const status = Number(error.workerStatus || 0);
+    if (status >= 500) return true;
+    if (status === 404) return true; // Cache MISS
+    if (status > 0 && status < 500) return false;
+    // Body bukan JSON (mis. halaman error gateway Cloudflare) → anggap gagal gangguan.
+    // Dicek lewat name agar tetap benar untuk SyntaxError dari realm lain (iframe/VM).
+    if (error.name === 'SyntaxError') return true;
+    if (error.name === 'TimeoutError' || error.name === 'AbortError') return true;
+    return WORKER_NETWORK_ERROR_PATTERN.test(String(error.message || ''));
+}
+
+/**
  * Menangani validasi kode akses manual dengan menghubungi server.
  * Fungsi ini akan melakukan pengecekan riwayat lokal (untuk absensi mandiri)
  * dan kemudian memanggil API server yang akan memeriksa absensi ganda di database.
@@ -1979,18 +2016,18 @@ async function handleServerValidation(kode, bypassHistoryCheck = false) {
             // 1. Coba ambil dari Worker
             console.log("Mencoba validasi jadwal via Worker...");
             response = await fetch(`${WORKER_URL}/api/jadwal/${kode}${cacheBuster}`);
-            if (!response.ok && response.status >= 500) {
-                throw new Error(`Worker web server error HTTP ${response.status}`);
+            if (response.status >= 500) {
+                throw workerErrorWithStatus(`Worker gateway error HTTP ${response.status}`, response.status);
             }
             res = await response.json();
             if (!res.status) {
                 if (res.code === 404) {
-                    throw new Error("Worker Cache MISS");
+                    throw workerErrorWithStatus("Worker Cache MISS", 404);
                 }
                 throw new Error(res.message);
             }
         } catch (workerError) {
-            if (workerError.message !== "Worker Cache MISS" && !workerError.message.includes("500") && !workerError.message.includes("Failed to fetch") && !workerError.message.includes("NetworkError") && !(workerError instanceof SyntaxError)) {
+            if (!isWorkerFallbackError(workerError)) {
                 throw workerError;
             }
             // 2. Fallback ke server utama
@@ -3516,6 +3553,6 @@ function updateConditionalFormElements() {
 // EXPORTS UNTUK TESTING (Diabaikan oleh browser)
 if (typeof module !== 'undefined') {
     if (module.exports) {
-        module.exports = { getDistanceInMeters, parseJwt, switchView, pilihOpsiKehadiran, batalAbsen };
+        module.exports = { getDistanceInMeters, parseJwt, switchView, pilihOpsiKehadiran, batalAbsen, isWorkerFallbackError, workerErrorWithStatus, handleServerValidation };
     }
 }
