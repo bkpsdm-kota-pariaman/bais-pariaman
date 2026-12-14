@@ -58,6 +58,15 @@
       margin-bottom: 15px;
     }
 
+    #mapLokasiKegiatan {
+      height: 300px;
+      width: 100%;
+      border-radius: 10px;
+      border: 2px solid #dee2e6;
+      margin-bottom: 15px;
+      z-index: 1;
+    }
+
     .ts-control {
       max-height: 120px;
       overflow-y: auto;
@@ -163,6 +172,8 @@
                     class="bi bi-people me-2"></i> Pegawai</a></li>
               <li><a class="dropdown-item fw-semibold" href="#" onclick="bukaHalamanOpd(); return false;"><i
                     class="bi bi-building me-2"></i> Perangkat Daerah (OPD)</a></li>
+              <li><a class="dropdown-item fw-semibold" href="#" onclick="bukaHalamanLokasiKegiatan(); return false;"><i
+                    class="bi bi-geo-alt me-2"></i> Lokasi Kegiatan</a></li>
               <li id="menuDividerPengaturanAplikasi" class="dropdown-divider d-none"></li>
               <li id="menuItemAbsensiError" class="d-none"><a class="dropdown-item fw-semibold text-danger" href="#"
                   onclick="bukaHalamanAbsensiError(); return false;"><i
@@ -709,6 +720,34 @@
               </tr>
             </thead>
             <tbody id="opdTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- MANAJEMEN LOKASI KEGIATAN -->
+    <div id="lokasiKegiatanContainer" class="d-none">
+      <button class="btn btn-secondary btn-sm fw-bold mb-3 shadow-sm" onclick="kembaliKeDaftar()"><i
+          class="bi bi-arrow-left"></i> Kembali ke Daftar Jadwal</button>
+
+      <div class="box-container">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <h4 class="fw-bold mb-0"><i class="bi bi-geo-alt"></i> Manajemen Lokasi Kegiatan</h4>
+          <button class="btn btn-danger fw-bold px-4 shadow-sm" onclick="bukaModalTambahLokasiKegiatan()"><i
+              class="bi bi-plus-circle"></i> Tambah Lokasi Baru</button>
+        </div>
+
+        <div class="table-responsive">
+          <table class="table table-hover table-bordered align-middle">
+            <thead>
+              <tr>
+                <th class="text-center" style="width: 5%;">No</th>
+                <th style="width: 45%;">Nama Lokasi</th>
+                <th style="width: 35%;">Koordinat (Lat, Lng)</th>
+                <th class="text-center" style="width: 15%;">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="lokasiKegiatanTableBody"></tbody>
           </table>
         </div>
       </div>
@@ -1621,6 +1660,44 @@
             </div>
             <div class="d-flex gap-2 mt-4"><button type="button" class="btn btn-secondary w-50 fw-bold py-2"
                 data-bs-dismiss="modal">Tutup</button><button type="submit" id="btnSimpanOpd"
+                class="btn w-50 fw-bold py-2"></button></div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL TAMBAH/EDIT LOKASI KEGIATAN -->
+  <div class="modal fade" id="modalLokasiKegiatan" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+      <div class="modal-content border-0 shadow-lg">
+        <div class="modal-header text-white border-0" id="modalLokasiKegiatanHeader">
+          <h5 class="modal-title fw-bold" id="modalLokasiKegiatanTitle"></h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body p-4">
+          <form id="formLokasiKegiatan" onsubmit="submitLokasiKegiatan(event)">
+            <input type="hidden" id="lokasiKegiatanId">
+            <div class="mb-3">
+              <label class="form-label fw-bold small">Nama Lokasi Kegiatan</label>
+              <input type="text" id="lokasiKegiatanNama" class="form-control" maxlength="255" required>
+            </div>
+            <div class="mb-2">
+              <label class="form-label fw-bold small">Peta Lokasi (klik peta atau geser marker)</label>
+              <div id="mapLokasiKegiatan"></div>
+            </div>
+            <div class="row g-2 mb-3">
+              <div class="col-6">
+                <label class="form-label fw-bold small">Latitude</label>
+                <input type="number" step="any" id="lokasiKegiatanLat" class="form-control" required>
+              </div>
+              <div class="col-6">
+                <label class="form-label fw-bold small">Longitude</label>
+                <input type="number" step="any" id="lokasiKegiatanLng" class="form-control" required>
+              </div>
+            </div>
+            <div class="d-flex gap-2 mt-4"><button type="button" class="btn btn-secondary w-50 fw-bold py-2"
+                data-bs-dismiss="modal">Tutup</button><button type="submit" id="btnSimpanLokasiKegiatan"
                 class="btn w-50 fw-bold py-2"></button></div>
           </form>
         </div>

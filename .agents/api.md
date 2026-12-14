@@ -2915,6 +2915,66 @@ Semua endpoint di Bagian 2 diproses oleh Backend PHP Native (`src/Controllers/*`
 
 ---
 
+### 10.16 Lokasi Kegiatan (CRUD Admin)
+- **Tipe:** `[CONTROLLER]` (`LokasiKegiatanController`)
+- **Path:** `/api/admin/lokasi-kegiatan` (list/create), `/api/admin/lokasi-kegiatan/{id}` (update/delete)
+- **Method:** `GET`, `POST`, `PUT`, `DELETE`
+- **Akses:** Bearer Token (admin / super admin)
+- **Tabel:** `bais_lokasi_kegiatan` (`id`, `nama_lokasi`, `lat`, `lng`) — nama tabel tetap, tidak memakai prefix runtime `DB_TBL_PREFIX`.
+- **Status Test:** unit test helper frontend `tests/js/admin-lokasi-kegiatan.test.js`; endpoint belum diuji E2E.
+
+**Input Payload Create/Update (JSON):**
+```json
+{
+  "nama_lokasi": "Balai Kota Pariaman",
+  "lat": -0.627600,
+  "lng": 100.120900
+}
+```
+
+**Output Berhasil List (`status: true`):**
+```json
+{
+  "status": true,
+  "code": 200,
+  "message": "OK",
+  "data": [
+    {
+      "id": 1,
+      "nama_lokasi": "Balai Kota Pariaman",
+      "lat": "-0.62760000",
+      "lng": "100.12090000"
+    }
+  ]
+}
+```
+
+**Output Berhasil Create/Update/Delete (`status: true`):**
+```json
+{
+  "status": true,
+  "code": 200,
+  "message": "Lokasi kegiatan berhasil ditambahkan.",
+  "data": null
+}
+```
+
+**Output Error validasi (`status: false`):**
+```json
+{
+  "status": false,
+  "code": 400,
+  "message": "Koordinat lokasi wajib diisi.",
+  "data": null
+}
+```
+
+Pesan validasi yang mungkin: `Nama lokasi wajib diisi.`, `Nama lokasi maksimal 255 karakter.`, `Koordinat lokasi wajib diisi.`, `Koordinat lokasi harus berupa angka.`, `Latitude harus di antara -90 dan 90.`, `Longitude harus di antara -180 dan 180.`
+
+Pesan error lain: `409 Nama lokasi sudah ada.`, `404 Lokasi kegiatan tidak ditemukan.`, `400 ID lokasi tidak valid.`
+
+---
+
 ## 11. Manajemen Jadwal Kegiatan (Admin)
 
 ### 11.1 List & Search Data Jadwal Kegiatan

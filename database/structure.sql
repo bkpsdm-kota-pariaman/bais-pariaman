@@ -220,3 +220,18 @@ CREATE TABLE IF NOT EXISTS `app_absensi_list_opd` (
   UNIQUE KEY `idx_nama_opd` (`nama_opd`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+--
+-- Struktur dari tabel `bais_lokasi_kegiatan`
+-- Dipakai LokasiKegiatanController (CRUD master data lokasi kegiatan).
+-- Nama tabel tetap `bais_lokasi_kegiatan` sesuai permintaan product owner
+-- (tidak memakai prefix runtime DB_TBL_PREFIX).
+--
+CREATE TABLE IF NOT EXISTS `bais_lokasi_kegiatan` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `nama_lokasi` varchar(255) NOT NULL,
+  `lat` decimal(10,8) NOT NULL,
+  `lng` decimal(11,8) NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `idx_nama_lokasi` (`nama_lokasi`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
