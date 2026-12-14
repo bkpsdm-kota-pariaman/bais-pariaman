@@ -166,6 +166,7 @@ const modalPegawai = new bootstrap.Modal(document.getElementById('modalPegawai')
 const modalTambahPeserta = new bootstrap.Modal(document.getElementById('modalTambahPeserta'));
 const modalEditPesertaBulk = new bootstrap.Modal(document.getElementById('modalEditPesertaBulk'));
 const modalOpd = new bootstrap.Modal(document.getElementById('modalOpd'));
+const modalLokasiKegiatan = new bootstrap.Modal(document.getElementById('modalLokasiKegiatan'));
 const modalImportAbsen = new bootstrap.Modal(document.getElementById('modalImportAbsen'));
 
 function showAdminLoading(show, title = 'Memproses...') {
@@ -276,6 +277,21 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const modalEditElement = document.getElementById('modalEditKegiatan');
     modalEditElement.addEventListener('shown.bs.modal', () => initMap('edit'));
+
+    // Peta Lokasi Kegiatan: inisialisasi saat modal tampil
+    const modalLokasiElement = document.getElementById('modalLokasiKegiatan');
+    if (modalLokasiElement) {
+        modalLokasiElement.addEventListener('shown.bs.modal', () => {
+            initMapLokasiKegiatan(
+                document.getElementById('lokasiKegiatanLat').value,
+                document.getElementById('lokasiKegiatanLng').value
+            );
+        });
+    }
+    const lokasiLatInput = document.getElementById('lokasiKegiatanLat');
+    const lokasiLngInput = document.getElementById('lokasiKegiatanLng');
+    if (lokasiLatInput) lokasiLatInput.addEventListener('change', syncLokasiKegiatanMarkerFromInput);
+    if (lokasiLngInput) lokasiLngInput.addEventListener('change', syncLokasiKegiatanMarkerFromInput);
 
     // Add event listener for search on Enter key
     document.getElementById('pegawaiSearchInput').addEventListener('keypress', function (e) {
@@ -1626,6 +1642,222 @@ async function syncOpdList() {
         onError: (error) => {
             console.error('Error syncing OPD list:', error);
             Swal.fire('Gagal', 'Terjadi kesalahan saat sinkronisasi cache OPD.', 'error');
+        }
+    });
+}
+
+/**
+ * =================================================
+ * FUNGSI-FUNGSI UNTUK HALAMAN MANAJEMEN LOKASI KEGIATAN
+ * =================================================
+ */
+let currentLokasiKegiatanData = [];
+let currentLokasiKegiatanMode = 'add';
+let mapLokasiKegiatan = null;
+let markerLokasiKegiatan = null;
+const PARIAMAN_COORDS = [-0.6276, 100.1209];
+
+function bukaHalamanLokasiKegiatan() {
+    resetPaginasi();
+    sembunyikanSemuaContainer();
+    document.getElementById('lokasiKegiatanContainer').classList.remove('d-none');
+    loadLokasiKegiatanData();
+}
+
+async function loadLokasiKegiatanData() {
+    const tbody = document.getElementById('lokasiKegiatanTableBody');
+    if (!tbody) return;
+    setTableLoading(tbody, 4, 'Memuat data lokasi kegiatan...');
+
+    try {
+        const result = await fetchWithAuth(`${API_BASE_URL}/admin/lokasi-kegiatan?_=${new Date().getTime()}`);
+        if (result.status) {
+            currentLokasiKegiatanData = result.data || [];
+            renderLokasiKegiatanTable(currentLokasiKegiatanData);
+        } else {
+            tbody.innerHTML = `<tr><td colspan="4" class="text-center text-danger py-4">Gagal memuat data: ${escapeHtml(result.message)}</td></tr>`;
+        }
+    } catch (error) {
+        console.error('Error loading Lokasi Kegiatan data:', error);
+        tbody.innerHTML = '<tr><td colspan="4" class="text-center text-danger py-4">Terjadi kesalahan koneksi.</td></tr>';
+    }
+}
+
+function renderLokasiKegiatanTable(list) {
+    const tbody = document.getElementById('lokasiKegiatanTableBody');
+    if (!tbody) return;
+    if (!list || list.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted py-4">Tidak ada data lokasi kegiatan.</td></tr>';
+        return;
+    }
+
+    tbody.innerHTML = list.map((item, i) => {
+        return `
+            <tr>
+                <td class="text-center">${i + 1}</td>
+                <td>${escapeHtml(item.nama_lokasi)}</td>
+                <td>${formatLokasiKoordinat(item.lat, item.lng)}</td>
+                <td class="text-center">
+                    <div class="btn-group btn-group-sm">
+                        <button class="btn btn-outline-warning" onclick='bukaModalEditLokasiKegiatan(${jsObj(item)})' title="Edit Lokasi"><i class="bi bi-pencil-fill"></i></button>
+                        <button class="btn btn-outline-danger" onclick="hapusLokasiKegiatan(${jsArg(item.id)}, ${jsArg(item.nama_lokasi)})" title="Hapus Lokasi"><i class="bi bi-trash-fill"></i></button>
+                    </div>
+                </td>
+            </tr>
+        `;
+    }).join('');
+}
+
+function formatLokasiKoordinat(lat, lng) {
+    if (lat === null || lat === undefined || lat === '' || lng === null || lng === undefined || lng === '') return '-';
+    const latNum = Number(lat);
+    const lngNum = Number(lng);
+    if (!isFinite(latNum) || !isFinite(lngNum)) return '-';
+    return `${latNum.toFixed(6)}, ${lngNum.toFixed(6)}`;
+}
+
+function initMapLokasiKegiatan(lat, lng) {
+    const hasCoords = isFinite(Number(lat)) && isFinite(Number(lng)) && lat !== null && lat !== '' && lng !== null && lng !== '';
+    const coords = hasCoords ? [Number(lat), Number(lng)] : PARIAMAN_COORDS;
+
+    if (!mapLokasiKegiatan) {
+        mapLokasiKegiatan = L.map('mapLokasiKegiatan').setView(coords, hasCoords ? 16 : 13);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+        }).addTo(mapLokasiKegiatan);
+        markerLokasiKegiatan = L.marker(coords, { draggable: true }).addTo(mapLokasiKegiatan);
+
+        markerLokasiKegiatan.on('dragend', function () {
+            const pos = markerLokasiKegiatan.getLatLng();
+            setLokasiKegiatanCoordsInput(pos.lat, pos.lng);
+        });
+
+        // Klik peta memindahkan marker
+        mapLokasiKegiatan.on('click', function (e) {
+            markerLokasiKegiatan.setLatLng(e.latlng);
+            setLokasiKegiatanCoordsInput(e.latlng.lat, e.latlng.lng);
+        });
+    } else {
+        mapLokasiKegiatan.invalidateSize();
+        markerLokasiKegiatan.setLatLng(coords);
+        mapLokasiKegiatan.setView(coords, hasCoords ? 16 : 13);
+    }
+    setLokasiKegiatanCoordsInput(coords[0], coords[1]);
+}
+
+function setLokasiKegiatanCoordsInput(lat, lng) {
+    const latInput = document.getElementById('lokasiKegiatanLat');
+    const lngInput = document.getElementById('lokasiKegiatanLng');
+    if (latInput) latInput.value = Number(lat).toFixed(6);
+    if (lngInput) lngInput.value = Number(lng).toFixed(6);
+}
+
+// Saat input manual koordinat berubah, pindahkan marker
+function syncLokasiKegiatanMarkerFromInput() {
+    if (!mapLokasiKegiatan || !markerLokasiKegiatan) return;
+    const lat = parseFloat(document.getElementById('lokasiKegiatanLat').value);
+    const lng = parseFloat(document.getElementById('lokasiKegiatanLng').value);
+    if (isFinite(lat) && isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
+        const pos = [lat, lng];
+        markerLokasiKegiatan.setLatLng(pos);
+        mapLokasiKegiatan.panTo(pos);
+    }
+}
+
+function bukaModalTambahLokasiKegiatan() {
+    currentLokasiKegiatanMode = 'add';
+    document.getElementById('formLokasiKegiatan').reset();
+    document.getElementById('lokasiKegiatanId').value = '';
+
+    const header = document.getElementById('modalLokasiKegiatanHeader');
+    const title = document.getElementById('modalLokasiKegiatanTitle');
+    const button = document.getElementById('btnSimpanLokasiKegiatan');
+
+    header.className = 'modal-header bg-danger text-white border-0';
+    title.innerHTML = '<i class="bi bi-geo-alt"></i> Tambah Lokasi Kegiatan';
+    button.className = 'btn btn-danger w-100 fw-bold py-2';
+    button.innerHTML = '<i class="bi bi-plus-circle"></i> Tambah Lokasi';
+
+    modalLokasiKegiatan.show();
+}
+
+function bukaModalEditLokasiKegiatan(lokasi) {
+    currentLokasiKegiatanMode = 'edit';
+    document.getElementById('formLokasiKegiatan').reset();
+
+    const header = document.getElementById('modalLokasiKegiatanHeader');
+    const title = document.getElementById('modalLokasiKegiatanTitle');
+    const button = document.getElementById('btnSimpanLokasiKegiatan');
+
+    header.className = 'modal-header bg-warning text-dark border-0';
+    title.innerHTML = '<i class="bi bi-pencil-square"></i> Edit Lokasi Kegiatan';
+    button.className = 'btn btn-warning w-100 fw-bold py-2';
+    button.innerHTML = '<i class="bi bi-floppy"></i> Simpan Perubahan';
+
+    document.getElementById('lokasiKegiatanId').value = lokasi.id;
+    document.getElementById('lokasiKegiatanNama').value = lokasi.nama_lokasi;
+    document.getElementById('lokasiKegiatanLat').value = lokasi.lat;
+    document.getElementById('lokasiKegiatanLng').value = lokasi.lng;
+
+    modalLokasiKegiatan.show();
+}
+
+async function submitLokasiKegiatan(event) {
+    event.preventDefault();
+    const btn = document.getElementById('btnSimpanLokasiKegiatan');
+
+    const payload = {
+        nama_lokasi: document.getElementById('lokasiKegiatanNama').value.trim(),
+        lat: document.getElementById('lokasiKegiatanLat').value,
+        lng: document.getElementById('lokasiKegiatanLng').value
+    };
+
+    let url = `${API_BASE_URL}/admin/lokasi-kegiatan`;
+    let method = 'POST';
+
+    if (currentLokasiKegiatanMode === 'edit') {
+        const id = document.getElementById('lokasiKegiatanId').value;
+        url = `${API_BASE_URL}/admin/lokasi-kegiatan/${id}`;
+        method = 'PUT';
+    }
+
+    await withButtonLoading(btn, '<span class="spinner-border spinner-border-sm"></span> Menyimpan...', async () => {
+        try {
+            const result = await fetchWithAuth(url, { method: method, body: JSON.stringify(payload) });
+            if (result.status) {
+                modalLokasiKegiatan.hide();
+                showAdminToast(result.message);
+                loadLokasiKegiatanData();
+            } else {
+                Swal.fire('Gagal', result.message, 'error');
+            }
+        } catch (error) {
+            console.error('Error submitting Lokasi Kegiatan:', error);
+            Swal.fire('Gagal', 'Terjadi kesalahan saat menyimpan data lokasi kegiatan.', 'error');
+        }
+    });
+}
+
+async function hapusLokasiKegiatan(id, nama) {
+    await confirmAndExecute({
+        title: 'Anda Yakin?',
+        html: `Anda akan menghapus lokasi kegiatan:<br><b>${escapeHtml(nama)}</b>.<br>Aksi ini tidak dapat dibatalkan!`,
+        confirmButtonColor: '#d33',
+        cancelButtonColor: '#3085d6',
+        confirmButtonText: 'Ya, Hapus!',
+        cancelButtonText: 'Batal',
+        action: () => fetchWithAuth(`${API_BASE_URL}/admin/lokasi-kegiatan/${id}`, { method: 'DELETE' }),
+        onSuccess: (result) => {
+            if (result.status) {
+                Swal.fire('Terhapus!', result.message, 'success');
+                loadLokasiKegiatanData();
+            } else {
+                Swal.fire('Gagal', result.message, 'error');
+            }
+        },
+        onError: (error) => {
+            console.error('Error deleting Lokasi Kegiatan:', error);
+            Swal.fire('Gagal', 'Terjadi kesalahan saat menghapus lokasi kegiatan.', 'error');
         }
     });
 }
@@ -4676,7 +4908,8 @@ function sembunyikanSemuaContainer() {
     const containers = [
         'dashboardContainer', 'rekapContainer', 'pegawaiContainer',
         'opdContainer', 'statistikKehadiranContainer', 'logAbsensiContainer',
-        'rekapKeseluruhanContainer', 'pengaturanContainer', 'absensiErrorContainer'
+        'rekapKeseluruhanContainer', 'pengaturanContainer', 'absensiErrorContainer',
+        'lokasiKegiatanContainer'
     ];
     containers.forEach(id => {
         const el = document.getElementById(id);

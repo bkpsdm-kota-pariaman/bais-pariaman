@@ -90,4 +90,10 @@ return function(RouteCollector $r) {
     $r->addRoute('PUT', '/admin/pegawai/{nip}', ['App\Controllers\MasterDataController', 'updatePegawai']);
     $r->addRoute('DELETE', '/admin/pegawai/{nip}', ['App\Controllers\MasterDataController', 'deletePegawai']);
     $r->addRoute('POST', '/admin/pegawai/sync-kv/{nip}', ['App\Controllers\MasterDataController', 'syncPegawaiKvCache']);
+
+    // Lokasi Kegiatan (Admin)
+    $r->addRoute('GET', '/admin/lokasi-kegiatan', ['App\Controllers\LokasiKegiatanController', 'listLokasi']);
+    $r->addRoute('POST', '/admin/lokasi-kegiatan', ['App\Controllers\LokasiKegiatanController', 'createLokasi']);
+    $r->addRoute('PUT', '/admin/lokasi-kegiatan/{id}', ['App\Controllers\LokasiKegiatanController', 'updateLokasi']);
+    $r->addRoute('DELETE', '/admin/lokasi-kegiatan/{id}', ['App\Controllers\LokasiKegiatanController', 'deleteLokasi']);
 };
