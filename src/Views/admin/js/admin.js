@@ -1813,7 +1813,6 @@ async function initLokasiSaran(mode) {
         lng: l.lng
     })));
     ts.clear();          // addOptions tidak mengubah nilai, tapi jaga-jaga nilai nyangkut
-    ts.updateOptions();
 }
 
 
