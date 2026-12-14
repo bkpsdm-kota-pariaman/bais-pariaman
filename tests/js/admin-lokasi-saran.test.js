@@ -1,6 +1,8 @@
 /**
  * Unit test helper autosuggest "Lokasi Kegiatan" di modal Jadwal Baru/Edit
- * (BAIS Pariaman admin). Menguji logic filter client-side yang terisolasi.
+ * (BAIS Pariaman admin). Sejak issue #19 autosuggest memakai TomSelect;
+ * unit test menguji logic cache yang terisolasi: loadLokasiKegiatanCache()
+ * dengan parameter force (refetch paksa saat modal jadwal dibuka).
  *
  * File: tests/js/admin-lokasi-saran.test.js
  */
@@ -22,39 +24,75 @@ const SUMBER = fs.readFileSync(
   'utf8'
 );
 
-const { filterLokasiKegiatan } = new Function(
-  SUMBER + '\nreturn { filterLokasiKegiatan };'
-)();
+// Helper dievaluasi per-instance (state cache terpisah). admin.js mendefinisikan
+// fetchWithAuth sendiri yang memanggil fetch() global + localStorage, jadi stub
+// diletakkan di global, bukan parameter.
+function buatHelper(responder) {
+  let fetchCount = 0;
+  global.fetch = async () => {
+    fetchCount++;
+    return {
+      status: 200,
+      ok: true,
+      json: async () => responder(),
+    };
+  };
+  global.localStorage = { getItem: () => 'token-test', setItem: () => {}, removeItem: () => {} };
+  const factory = new Function(
+    'document',
+    'window',
+    SUMBER + '\nreturn { loadLokasiKegiatanCache, terapkanLokasiKegiatan };'
+  );
+  const helpers = factory(
+    { getElementById: () => null, addEventListener: () => {} }, // admin.js memasang listener top-level
+    { location: { origin: 'http://localhost', href: 'http://localhost/admin/index.html' } }
+  );
+  return { ...helpers, getFetchCount: () => fetchCount };
+}
 
 const DATA = [
-  { nama_lokasi: 'Balai Kota Pariaman', lat: -0.62, lng: 100.12 },
-  { nama_lokasi: 'Kantor Camat Pariaman Utara', lat: -0.58, lng: 100.10 },
-  { nama_lokasi: 'Lapangan Merdeka', lat: -0.63, lng: 100.13 },
+  { id: 1, nama_lokasi: 'Balai Kota Pariaman', lat: '-0.62', lng: '100.12' },
+  { id: 2, nama_lokasi: 'Kantor Camat Pariaman Utara', lat: '-0.58', lng: '100.10' },
 ];
 
-describe('filterLokasiKegiatan', () => {
-  it('mencocokkan substring nama lokasi tanpa peduli huruf besar/kecil', () => {
-    expect(filterLokasiKegiatan(DATA, 'PARIAMAN').map(i => i.nama_lokasi)).toEqual([
-      'Balai Kota Pariaman',
-      'Kantor Camat Pariaman Utara',
-    ]);
+describe('loadLokasiKegiatanCache', () => {
+  it('fetch sekali, lalu panggilan berikutnya memakai cache (tanpa force)', async () => {
+    const h = buatHelper(() => ({ status: true, data: DATA }));
+    const a = await h.loadLokasiKegiatanCache();
+    const b = await h.loadLokasiKegiatanCache();
+    expect(a).toBe(DATA);
+    expect(b).toBe(DATA);
+    expect(h.getFetchCount()).toBe(1);
   });
 
-  it('mengembalikan seluruh data saat query kosong', () => {
-    expect(filterLokasiKegiatan(DATA, '')).toHaveLength(3);
-    expect(filterLokasiKegiatan(DATA, '   ')).toHaveLength(3);
+  it('force=true memaksa fetch ulang dan mengganti cache', async () => {
+    const DATA2 = [{ id: 9, nama_lokasi: 'Lokasi Baru', lat: '0', lng: '0' }];
+    let hasil = DATA;
+    const h = buatHelper(() => ({ status: true, data: hasil }));
+    await h.loadLokasiKegiatanCache();
+    hasil = DATA2;
+    const ulang = await h.loadLokasiKegiatanCache(true);
+    expect(h.getFetchCount()).toBe(2);
+    expect(ulang).toBe(DATA2);
   });
 
-  it('mengembalikan array kosong bila tidak ada yang cocok', () => {
-    expect(filterLokasiKegiatan(DATA, 'zzz')).toEqual([]);
+  it('response gagal (status false) menghasilkan array kosong', async () => {
+    const h = buatHelper(() => ({ status: false, message: 'err' }));
+    await expect(h.loadLokasiKegiatanCache()).resolves.toEqual([]);
   });
 
-  it('menghormati batas limit hasil', () => {
-    expect(filterLokasiKegiatan(DATA, '', 2)).toHaveLength(2);
+  it('exception fetch menghasilkan array kosong (tidak melempar)', async () => {
+    const h = buatHelper(() => { throw new Error('network'); });
+    const spy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    await expect(h.loadLokasiKegiatanCache()).resolves.toEqual([]);
+    spy.mockRestore();
   });
+});
 
-  it('aman terhadap input non-array dan item tanpa nama_lokasi', () => {
-    expect(filterLokasiKegiatan(null, 'x')).toEqual([]);
-    expect(filterLokasiKegiatan([{ lat: 1, lng: 2 }], 'a')).toEqual([]);
+describe('terapkanLokasiKegiatan', () => {
+  it('fungsi tersedia dan no-op untuk item null / koordinat non-numerik', () => {
+    const h = buatHelper(() => ({ status: true, data: [] }));
+    expect(() => h.terapkanLokasiKegiatan('add', null)).not.toThrow();
+    expect(() => h.terapkanLokasiKegiatan('edit', { lat: 'abc', lng: null })).not.toThrow();
   });
 });
