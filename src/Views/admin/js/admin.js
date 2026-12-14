@@ -273,10 +273,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Inisialisasi peta saat modal ditampilkan untuk menghindari masalah blank map
     const modalBuatElement = document.getElementById('modalBuatKegiatan');
-    modalBuatElement.addEventListener('shown.bs.modal', () => initMap('add'));
+    modalBuatElement.addEventListener('shown.bs.modal', () => { initMap('add'); initLokasiSaran('add'); });
 
     const modalEditElement = document.getElementById('modalEditKegiatan');
-    modalEditElement.addEventListener('shown.bs.modal', () => initMap('edit'));
+    modalEditElement.addEventListener('shown.bs.modal', () => { initMap('edit'); initLokasiSaran('edit'); });
 
     // Peta Lokasi Kegiatan: inisialisasi saat modal tampil
     const modalLokasiElement = document.getElementById('modalLokasiKegiatan');
@@ -1715,6 +1715,128 @@ function formatLokasiKoordinat(lat, lng) {
     if (!isFinite(latNum) || !isFinite(lngNum)) return '-';
     return `${latNum.toFixed(6)}, ${lngNum.toFixed(6)}`;
 }
+
+/**
+ * =================================================
+ * AUTOSUGGEST "LOKASI KEGIATAN" DI MODAL JADWAL
+ * =================================================
+ * Daftar lokasi difetch sekali lalu difilter di browser (client-side).
+ */
+let lokasiKegiatanCache = null;
+let lokasiKegiatanCachePromise = null;
+
+function filterLokasiKegiatan(list, query, limit = 8) {
+    const src = Array.isArray(list) ? list : [];
+    const q = String(query === null || query === undefined ? '' : query).trim().toLowerCase();
+    const cocok = q
+        ? src.filter(item => String((item && item.nama_lokasi) || '').toLowerCase().includes(q))
+        : src;
+    return cocok.slice(0, limit);
+}
+
+async function loadLokasiKegiatanCache() {
+    if (lokasiKegiatanCache) return lokasiKegiatanCache;
+    if (!lokasiKegiatanCachePromise) {
+        lokasiKegiatanCachePromise = fetchWithAuth(`${API_BASE_URL}/admin/lokasi-kegiatan`)
+            .then(result => {
+                lokasiKegiatanCache = (result && result.status) ? (result.data || []) : [];
+                return lokasiKegiatanCache;
+            })
+            .catch(error => {
+                console.error('Error loading lokasi kegiatan:', error);
+                lokasiKegiatanCache = [];
+                return lokasiKegiatanCache;
+            })
+            .finally(() => { lokasiKegiatanCachePromise = null; });
+    }
+    return lokasiKegiatanCachePromise;
+}
+
+/**
+ * Isi koordinat dan pindahkan marker Leaflet sesuai lokasi terpilih.
+ * Marker tetap bisa digeser/diisi manual sesudahnya.
+ */
+function terapkanLokasiKegiatan(mode, item) {
+    if (!item) return;
+    const lat = Number(item.lat);
+    const lng = Number(item.lng);
+    if (!isFinite(lat) || !isFinite(lng)) return;
+
+    const isAdd = mode === 'add';
+    const input = document.getElementById(isAdd ? 'geoLatLang' : 'editGeoLatLang');
+    if (input) input.value = `${lat.toFixed(6)},${lng.toFixed(6)}`;
+
+    const marker = isAdd ? markerAdd : markerEdit;
+    // fire('dragend') memakai listener existing: circle ikut pindah + input disegarkan.
+    if (marker) marker.setLatLng([lat, lng]).fire('dragend');
+}
+
+function initLokasiSaran(mode) {
+    const isAdd = mode === 'add';
+    const input = document.getElementById(isAdd ? 'lokasiSaranAdd' : 'lokasiSaranEdit');
+    const list = document.getElementById(isAdd ? 'lokasiSaranAddList' : 'lokasiSaranEditList');
+    if (!input || !list) return;
+
+    let items = [];
+
+    const sembunyikan = () => {
+        list.classList.add('d-none');
+        list.innerHTML = '';
+    };
+
+    const render = () => {
+        const daftar = filterLokasiKegiatan(lokasiKegiatanCache || [], input.value);
+        items = daftar;
+        if (daftar.length === 0) {
+            list.innerHTML = `<div class="list-group-item small text-muted py-1 px-2">${
+                lokasiKegiatanCache && lokasiKegiatanCache.length ? 'Lokasi tidak ditemukan.' : 'Belum ada data lokasi kegiatan.'
+            }</div>`;
+        } else {
+            list.innerHTML = daftar.map((item, i) => `<button type="button" class="list-group-item list-group-item-action py-1 px-2 small" data-lokasi-index="${i}">
+                ${escapeHtml(item.nama_lokasi)} <span class="text-muted">— ${escapeHtml(formatLokasiKoordinat(item.lat, item.lng))}</span>
+              </button>`).join('');
+        }
+        list.classList.remove('d-none');
+    };
+
+    const pilih = (index) => {
+        const item = items[index];
+        if (!item) return;
+        input.value = item.nama_lokasi || '';
+        terapkanLokasiKegiatan(mode, item);
+        sembunyikan();
+    };
+
+    if (input.dataset.lokasiSaranBound !== '1') {
+        input.dataset.lokasiSaranBound = '1';
+        input.addEventListener('focus', async () => {
+            await loadLokasiKegiatanCache();
+            if (document.activeElement === input) render();
+        });
+        input.addEventListener('input', () => {
+            if (lokasiKegiatanCache) render();
+        });
+        input.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                if (!list.classList.contains('d-none')) pilih(0);
+            } else if (event.key === 'Escape') {
+                sembunyikan();
+            }
+        });
+        input.addEventListener('blur', () => { setTimeout(sembunyikan, 150); });
+        // pointerdown jalan sebelum blur, jadi klik saran tidak hilang.
+        list.addEventListener('pointerdown', (event) => {
+            const tombol = event.target.closest('[data-lokasi-index]');
+            if (!tombol) return;
+            event.preventDefault();
+            pilih(Number(tombol.dataset.lokasiIndex));
+        });
+    }
+
+    sembunyikan();
+}
+
 
 function initMapLokasiKegiatan(lat, lng) {
     const hasCoords = isFinite(Number(lat)) && isFinite(Number(lng)) && lat !== null && lat !== '' && lng !== null && lng !== '';
