@@ -1713,7 +1713,7 @@ function formatLokasiKoordinat(lat, lng) {
     const latNum = Number(lat);
     const lngNum = Number(lng);
     if (!isFinite(latNum) || !isFinite(lngNum)) return '-';
-    return `${latNum.toFixed(6)}, ${lngNum.toFixed(6)}`;
+    return `${latNum.toFixed(6)},${lngNum.toFixed(6)}`;
 }
 
 /**

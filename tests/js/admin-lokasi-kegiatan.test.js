@@ -31,11 +31,11 @@ const { formatLokasiKoordinat, PARIAMAN_COORDS } = new Function(
 describe('Helper Lokasi Kegiatan', () => {
   describe('formatLokasiKoordinat', () => {
     it('memformat lat/lng desimal menjadi 6 angka di belakang koma', () => {
-      expect(formatLokasiKoordinat(-0.6276123, 100.1209876)).toBe('-0.627612, 100.120988');
+      expect(formatLokasiKoordinat(-0.6276123, 100.1209876)).toBe('-0.627612,100.120988');
     });
 
     it('memformat string numerik dari MySQL (tipe decimal = string)', () => {
-      expect(formatLokasiKoordinat('-0.62760000', '100.12090000')).toBe('-0.627600, 100.120900');
+      expect(formatLokasiKoordinat('-0.62760000', '100.12090000')).toBe('-0.627600,100.120900');
     });
 
     it('mengembalikan tanda hubung bila koordinat bukan angka', () => {
@@ -45,7 +45,7 @@ describe('Helper Lokasi Kegiatan', () => {
     });
 
     it('menangani nol sebagai koordinat sah, bukan kosong', () => {
-      expect(formatLokasiKoordinat(0, 0)).toBe('0.000000, 0.000000');
+      expect(formatLokasiKoordinat(0, 0)).toBe('0.000000,0.000000');
     });
   });
 
