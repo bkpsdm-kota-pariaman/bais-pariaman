@@ -1795,7 +1795,10 @@ async function initLokasiSaran(mode) {
                 option: (data, escape) => `<div>${escape(data.nama_lokasi)} <span class="text-muted">— ${escape(formatLokasiKoordinat(data.lat, data.lng))}</span></div>`
             },
             onChange: (value) => {
-                const opsi = tomSelectLokasi[mode] && tomSelectLokasi[mode].getOption(value);
+                // ts.options adalah peta { [valueField]: dataOption } — objek data asli
+                // yang di-addOptions. getOption() mengembalikan elemen DOM, bukan data.
+                const ts = tomSelectLokasi[mode];
+                const opsi = ts && value ? ts.options[value] : null;
                 terapkanLokasiKegiatan(mode, opsi);
             }
         });
