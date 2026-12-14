@@ -1718,23 +1718,23 @@ function formatLokasiKoordinat(lat, lng) {
 
 /**
  * =================================================
- * AUTOSUGGEST "LOKASI KEGIATAN" DI MODAL JADWAL
+ * AUTOSUGGEST "LOKASI KEGIATAN" DI MODAL JADWAL (TomSelect)
  * =================================================
- * Daftar lokasi difetch sekali lalu difilter di browser (client-side).
+ * Daftar lokasi difetch (dipaksa ulang tiap modal jadwal dibuka) lalu
+ * difilter client-side oleh TomSelect — tidak ada request per-keystroke.
  */
 let lokasiKegiatanCache = null;
 let lokasiKegiatanCachePromise = null;
+const tomSelectLokasi = { add: null, edit: null };
 
-function filterLokasiKegiatan(list, query, limit = 8) {
-    const src = Array.isArray(list) ? list : [];
-    const q = String(query === null || query === undefined ? '' : query).trim().toLowerCase();
-    const cocok = q
-        ? src.filter(item => String((item && item.nama_lokasi) || '').toLowerCase().includes(q))
-        : src;
-    return cocok.slice(0, limit);
-}
-
-async function loadLokasiKegiatanCache() {
+async function loadLokasiKegiatanCache(force = false) {
+    if (force) {
+        lokasiKegiatanCache = null;
+        if (lokasiKegiatanCachePromise) {
+            lokasiKegiatanCachePromise.catch(() => {});
+            lokasiKegiatanCachePromise = null;
+        }
+    }
     if (lokasiKegiatanCache) return lokasiKegiatanCache;
     if (!lokasiKegiatanCachePromise) {
         lokasiKegiatanCachePromise = fetchWithAuth(`${API_BASE_URL}/admin/lokasi-kegiatan`)
@@ -1771,70 +1771,49 @@ function terapkanLokasiKegiatan(mode, item) {
     if (marker) marker.setLatLng([lat, lng]).fire('dragend');
 }
 
-function initLokasiSaran(mode) {
+/**
+ * Siapkan TomSelect untuk select lokasi di modal jadwal.
+ * Dipanggil saat modal ditampilkan: select di-clear (saran sesi sebelumnya
+ * tidak nyangkut), cache lokasi dipaksa fetch ulang, lalu opsi diisi ulang.
+ * Filter client-side dilakukan TomSelect — tidak ada request per-keystroke.
+ */
+async function initLokasiSaran(mode) {
     const isAdd = mode === 'add';
-    const input = document.getElementById(isAdd ? 'lokasiSaranAdd' : 'lokasiSaranEdit');
-    const list = document.getElementById(isAdd ? 'lokasiSaranAddList' : 'lokasiSaranEditList');
-    if (!input || !list) return;
+    const select = document.getElementById(isAdd ? 'lokasiSaranAdd' : 'lokasiSaranEdit');
+    if (!select) return;
 
-    let items = [];
-
-    const sembunyikan = () => {
-        list.classList.add('d-none');
-        list.innerHTML = '';
-    };
-
-    const render = () => {
-        const daftar = filterLokasiKegiatan(lokasiKegiatanCache || [], input.value);
-        items = daftar;
-        if (daftar.length === 0) {
-            list.innerHTML = `<div class="list-group-item small text-muted py-1 px-2">${
-                lokasiKegiatanCache && lokasiKegiatanCache.length ? 'Lokasi tidak ditemukan.' : 'Belum ada data lokasi kegiatan.'
-            }</div>`;
-        } else {
-            list.innerHTML = daftar.map((item, i) => `<button type="button" class="list-group-item list-group-item-action py-1 px-2 small" data-lokasi-index="${i}">
-                ${escapeHtml(item.nama_lokasi)} <span class="text-muted">— ${escapeHtml(formatLokasiKoordinat(item.lat, item.lng))}</span>
-              </button>`).join('');
-        }
-        list.classList.remove('d-none');
-    };
-
-    const pilih = (index) => {
-        const item = items[index];
-        if (!item) return;
-        input.value = item.nama_lokasi || '';
-        terapkanLokasiKegiatan(mode, item);
-        sembunyikan();
-    };
-
-    if (input.dataset.lokasiSaranBound !== '1') {
-        input.dataset.lokasiSaranBound = '1';
-        input.addEventListener('focus', async () => {
-            await loadLokasiKegiatanCache();
-            if (document.activeElement === input) render();
-        });
-        input.addEventListener('input', () => {
-            if (lokasiKegiatanCache) render();
-        });
-        input.addEventListener('keydown', (event) => {
-            if (event.key === 'Enter') {
-                event.preventDefault();
-                if (!list.classList.contains('d-none')) pilih(0);
-            } else if (event.key === 'Escape') {
-                sembunyikan();
+    if (!tomSelectLokasi[mode]) {
+        tomSelectLokasi[mode] = new TomSelect(select, {
+            create: false,
+            valueField: 'id',
+            labelField: 'nama_lokasi',
+            searchField: ['nama_lokasi'],
+            maxOptions: null,
+            placeholder: 'Ketik nama lokasi untuk mengisi koordinat...',
+            // Simpan lat/lng di opsi supaya onChange tidak perlu mencocokkan ulang.
+            render: {
+                option: (data, escape) => `<div>${escape(data.nama_lokasi)} <span class="text-muted">— ${escape(formatLokasiKoordinat(data.lat, data.lng))}</span></div>`
+            },
+            onChange: (value) => {
+                const opsi = tomSelectLokasi[mode] && tomSelectLokasi[mode].getOption(value);
+                terapkanLokasiKegiatan(mode, opsi);
             }
-        });
-        input.addEventListener('blur', () => { setTimeout(sembunyikan, 150); });
-        // pointerdown jalan sebelum blur, jadi klik saran tidak hilang.
-        list.addEventListener('pointerdown', (event) => {
-            const tombol = event.target.closest('[data-lokasi-index]');
-            if (!tombol) return;
-            event.preventDefault();
-            pilih(Number(tombol.dataset.lokasiIndex));
         });
     }
 
-    sembunyikan();
+    const ts = tomSelectLokasi[mode];
+    ts.clear();          // reset nilai + placeholder sesi sebelumnya
+    ts.clearOptions();
+
+    const list = await loadLokasiKegiatanCache(true); // force refetch tiap modal dibuka
+    ts.addOptions(list.map(l => ({
+        id: l.id,
+        nama_lokasi: l.nama_lokasi,
+        lat: l.lat,
+        lng: l.lng
+    })));
+    ts.clear();          // addOptions tidak mengubah nilai, tapi jaga-jaga nilai nyangkut
+    ts.updateOptions();
 }
 
 
