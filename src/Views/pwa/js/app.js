@@ -2,7 +2,7 @@
 
 const ORIGIN_SERVER_URL = "https://lila.pariamankota.go.id/bais-pariaman";
 const API_BASE_URL = `${ORIGIN_SERVER_URL}/api`;
-const APP_VERSION = 'v6.2.67'; // <-- EDIT VERSI APLIKASI SECARA MANUAL DI SINI
+const APP_VERSION = 'v6.2.68'; // <-- EDIT VERSI APLIKASI SECARA MANUAL DI SINI
 
 /**
  * =================================================================
@@ -820,6 +820,76 @@ async function renderProfil() {
 // 3. RIWAYAT ABSENSI (DATABASE)
 // ==========================================
 let riwayatAbsensiInFlight = null;
+let riwayatCountdownInterval = null;
+
+// Kunci localforage untuk menyimpan BATAS WAKTU (deadline), bukan sisa detik.
+// Dengan begitu hitung mundur tetap benar walau browser ditutup lalu dibuka lagi.
+const RIWAYAT_PENDING_KEY = 'riwayat_pending_until';
+const RIWAYAT_PENDING_MS = 20000;
+
+function hentikanCountdownRiwayat() {
+    if (riwayatCountdownInterval) {
+        clearInterval(riwayatCountdownInterval);
+        riwayatCountdownInterval = null;
+    }
+}
+
+/**
+ * Menghapus state "sedang diproses" beserta tampilan hitung mundurnya.
+ */
+async function hapusRiwayatPending() {
+    hentikanCountdownRiwayat();
+    await localforage.removeItem(RIWAYAT_PENDING_KEY);
+    const box = document.getElementById('countdownRiwayat');
+    if (box) box.classList.add('hidden-view');
+}
+
+/**
+ * Menandai bahwa absensi baru saja dikirim dan datanya belum tentu tersedia
+ * di database (mis. masih di antrian Cloudflare Worker).
+ * Menyimpan deadline agar hitung mundur tetap akurat lintas reload.
+ */
+async function tandaiRiwayatSedangDiproses(durasiMs = RIWAYAT_PENDING_MS) {
+    await localforage.setItem(RIWAYAT_PENDING_KEY, Date.now() + durasiMs);
+    await mulaiCountdownRiwayat();
+}
+
+/**
+ * Menampilkan hitung mundur bila deadline masih aktif.
+ * @returns {Promise<boolean>} true jika daftar riwayat disembunyikan sementara.
+ */
+async function mulaiCountdownRiwayat() {
+    const box = document.getElementById('countdownRiwayat');
+    const teks = document.getElementById('countdownRiwayatTeks');
+    const container = document.getElementById('listRiwayatLokal');
+
+    const until = Number(await localforage.getItem(RIWAYAT_PENDING_KEY)) || 0;
+    if (!until || until <= Date.now()) {
+        if (until) await hapusRiwayatPending();
+        return false;
+    }
+    if (!box || !teks) return false;
+
+    hentikanCountdownRiwayat();
+    if (container) container.classList.add('hidden-view');
+    box.classList.remove('hidden-view');
+
+    const renderSisa = () => {
+        const sisaDetik = Math.max(0, Math.ceil((until - Date.now()) / 1000));
+        teks.textContent = `Data absensi kegiatan Anda sedang diproses. Data akan muncul otomatis di sini dalam ${sisaDetik} detik...`;
+        return sisaDetik;
+    };
+    renderSisa();
+
+    riwayatCountdownInterval = setInterval(async () => {
+        if (renderSisa() > 0) return;
+        await hapusRiwayatPending();
+        if (container) container.classList.remove('hidden-view');
+        await muatRiwayatAbsensi();
+    }, 1000);
+
+    return true;
+}
 
 async function simpanRiwayatLokal(judul, sesi, waktu, kodeAkses, nip) {
     if (!nip) return; // Jangan simpan jika tidak ada NIP
@@ -935,8 +1005,12 @@ async function muatRiwayatAbsensi() {
     const container = document.getElementById('listRiwayatLokal');
     if (!container) return;
 
+    // Bila absensi baru saja dikirim dan masih diproses, jangan tarik data dulu.
+    if (await mulaiCountdownRiwayat()) return;
+
     if (riwayatAbsensiInFlight) return riwayatAbsensiInFlight;
 
+    container.classList.remove('hidden-view');
     container.innerHTML = '<div class="text-center text-gray-400 text-sm py-4"><i class="bi bi-arrow-repeat animate-spin inline-block"></i> Memuat riwayat...</div>';
 
     riwayatAbsensiInFlight = (async () => {
@@ -2571,6 +2645,9 @@ async function kirimAbsensi() {
             targetUrl,
             async (res) => {
                 playBeepSound();
+                // Tandai lebih dulu: simpanRiwayatLokal() ikut memuat ulang daftar,
+                // jadi state pending harus sudah ada sebelum pemuatan itu berjalan.
+                await tandaiRiwayatSedangDiproses();
                 const userForHistory = await parseJwt(token);
                 if (userForHistory && userForHistory.nip && currentJadwal) {
                     let waktuServer = getCurrentServerTime().toISOString();
