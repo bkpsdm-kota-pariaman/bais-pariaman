@@ -1743,6 +1743,87 @@ Semua endpoint di Bagian 2 diproses oleh Backend PHP Native (`src/Controllers/*`
 
 ---
 
+### 9.3.1 Riwayat Absensi ASN (Server Origin)
+- **Tipe:** `[CONTROLLER]` (`AbsenController::getRiwayatAbsensi`)
+- **Method:** `GET`
+- **Path:** `/api/riwayat-absensi`
+- **Akses:** Bearer Token (ASN). Data selalu dibatasi pada `nip` milik token; `nip` tidak dapat dikirim lewat query.
+
+**Deskripsi:**
+Mengembalikan riwayat absensi milik ASN yang sedang login, diambil dari `data_absensi` di-join dengan `jadwal_kegiatan`. Digunakan dashboard PWA (5 data terbaru) dan halaman riwayat bulanan.
+
+**Query Parameters:**
+- `start_date` (string YYYY-MM-DD, opsional): Batas awal tanggal kegiatan.
+- `end_date` (string YYYY-MM-DD, opsional): Batas akhir tanggal kegiatan.
+- `page` (integer, opsional, default `1`): Nomor halaman pagination.
+- `limit` (integer, opsional, default `10`, maksimum `100`): Jumlah data per halaman.
+
+Filter tanggal diterapkan pada `jadwal_kegiatan.tanggal`. Bila hanya salah satu dari `start_date`/`end_date` dikirim, filter berjalan satu sisi.
+
+**Contoh Request:**
+```http
+GET /api/riwayat-absensi?start_date=2026-12-01&end_date=2026-12-31&page=1&limit=100 HTTP/1.1
+Host: api-origin.domain.go.id
+Authorization: Bearer <TOKEN_ASN>
+```
+
+**Output Berhasil (`status: true`):**
+```json
+{
+  "status": true,
+  "code": 200,
+  "message": "Riwayat absensi berhasil diambil.",
+  "data": {
+    "data": [
+      {
+        "kode_akses": "KODE12",
+        "waktu_absen": "2026-12-01 07:45:00",
+        "status_kehadiran": "Hadir",
+        "status_verifikasi": "Terverifikasi Oleh Sistem",
+        "keterangan": "-",
+        "keterangan_verifikasi": "",
+        "lokasi": "Balaikota Pariaman",
+        "nama_file_foto": "123456789012345678_KODE12_1700000000_abcd1234.jpg",
+        "kategori": "Apel",
+        "judul": "Apel Pagi Bulan Desember",
+        "tanggal": "2026-12-01",
+        "jam_mulai": "07:30:00",
+        "jam_selesai": "09:00:00"
+      }
+    ],
+    "pagination": {
+      "total_rows": 1,
+      "total_pages": 1,
+      "current_page": 1,
+      "limit": 100
+    }
+  }
+}
+```
+
+**Catatan field:** `waktu_absen` bernilai `null` untuk baris pre-seed ALPA (pegawai belum/tidak mengisi absensi). Pada kondisi tersebut `status_kehadiran` diisi `"Alpa"` dan `status_verifikasi` diisi `"ALPA"`.
+
+**Output Error (`status: false`):**
+```json
+{
+  "status": false,
+  "code": 422,
+  "message": "Format tanggal tidak valid.",
+  "data": null
+}
+```
+
+```json
+{
+  "status": false,
+  "code": 401,
+  "message": "Waktu login Anda sudah habis. Silahkan login ulang.",
+  "data": null
+}
+```
+
+---
+
 ### 9.4 Rekap Absensi Kegiatan
 - **Tipe:** `[CONTROLLER]` (`AbsenController::getRekap`)
 - **Method:** `GET`

@@ -2,7 +2,7 @@
 
 const ORIGIN_SERVER_URL = "https://lila.pariamankota.go.id/bais-pariaman";
 const API_BASE_URL = `${ORIGIN_SERVER_URL}/api`;
-const APP_VERSION = 'v6.2.64'; // <-- EDIT VERSI APLIKASI SECARA MANUAL DI SINI
+const APP_VERSION = 'v6.2.65'; // <-- EDIT VERSI APLIKASI SECARA MANUAL DI SINI
 
 /**
  * =================================================================
@@ -140,7 +140,7 @@ async function checkAuthStatus() {
             // Cek dan perbarui token jika akan kedaluwarsa.
             silentlyRefreshTokenIfNeeded();
             renderProfil();
-            renderRiwayatLokal();
+            muatRiwayatAbsensi();
 
             const cachedOpdVersion = await localforage.getItem('opd_cache_version');
             const listOpdExists = await localforage.getItem('list_opd');
@@ -255,6 +255,8 @@ window.addEventListener('popstate', function (event) {
     } else if (!document.getElementById('view-pilih-metode').classList.contains('hidden-view')) {
         switchView('view-dashboard');
     } else if (!document.getElementById('view-input-kode').classList.contains('hidden-view')) {
+        switchView('view-dashboard');
+    } else if (!document.getElementById('view-riwayat-absensi').classList.contains('hidden-view')) {
         switchView('view-dashboard');
     }
 });
@@ -815,8 +817,10 @@ async function renderProfil() {
 }
 
 // ==========================================
-// 3. RIWAYAT ABSEN LOKAL
+// 3. RIWAYAT ABSENSI (DATABASE)
 // ==========================================
+let riwayatAbsensiInFlight = null;
+
 async function simpanRiwayatLokal(judul, sesi, waktu, kodeAkses, nip) {
     if (!nip) return; // Jangan simpan jika tidak ada NIP
     let history = await localforage.getItem('riwayat_absen') || [];
@@ -825,79 +829,201 @@ async function simpanRiwayatLokal(judul, sesi, waktu, kodeAkses, nip) {
     // Batasi hingga 50 riwayat
     if (history.length > 50) history.splice(50);
     await localforage.setItem('riwayat_absen', history);
-    renderRiwayatLokal(); // Render akan memfilter berdasarkan user yang login
+    muatRiwayatAbsensi();
 }
 
-async function renderRiwayatLokal() {
-    const container = document.getElementById('listRiwayatLokal');
-    if (!container) return;
+function labelBulanIndonesia(bulan) {
+    const nama = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+    return nama[bulan - 1] || '';
+}
 
-    // Dapatkan NIP pengguna yang sedang login
+/**
+ * Menghitung rentang tanggal 1 bulan penuh (YYYY-MM-DD) untuk filter backend.
+ */
+function hitungRentangBulanan(tahun, bulan) {
+    const y = Number(tahun);
+    const m = Number(bulan);
+    if (!y || !m || m < 1 || m > 12) return null;
+    const akhir = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const pad = n => String(n).padStart(2, '0');
+    return {
+        start_date: `${y}-${pad(m)}-01`,
+        end_date: `${y}-${pad(m)}-${pad(akhir)}`
+    };
+}
+
+async function ambilRiwayatAbsensi(params = {}) {
     const token = await localforage.getItem("asn_jwt_token");
-    if (!token) {
-        // Jika tidak ada token (user belum login), tampilkan pesan kosong.
-        container.innerHTML = '<div class="text-center text-gray-400 text-sm py-4">Login untuk melihat riwayat.</div>';
-        return;
-    }
+    if (!token) return { ok: false, message: 'Login untuk melihat riwayat.' };
     const user = parseJwt(token);
-    if (!user || !user.nip) {
-        container.innerHTML = '<div class="text-center text-gray-400 text-sm py-4">Gagal memuat profil.</div>';
-        return;
+    if (!user || !user.nip) return { ok: false, message: 'Gagal memuat profil.' };
+
+    const query = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => {
+        if (value !== undefined && value !== null && value !== '') query.set(key, value);
+    });
+
+    try {
+        const response = await fetchWithAuth(`${API_BASE_URL}/riwayat-absensi?${query.toString()}`);
+        const json = await response.json();
+        if (!json || json.status !== true) {
+            return { ok: false, message: (json && json.message) || 'Gagal memuat riwayat absensi.' };
+        }
+        return { ok: true, data: (json.data && json.data.data) || [], pagination: (json.data && json.data.pagination) || null };
+    } catch (e) {
+        console.error('Gagal mengambil riwayat absensi:', e);
+        return { ok: false, message: 'Gagal memuat riwayat absensi. Periksa koneksi Anda.' };
     }
-    const currentUserNip = user.nip;
+}
 
-    // Ambil semua riwayat dari localStorage
-    let allHistory = await localforage.getItem('riwayat_absen') || [];
+function warnaStatusKehadiran(status) {
+    const s = String(status || '').toLowerCase();
+    if (s.includes('hadir')) return 'bg-green-50 text-green-700 border-green-200';
+    if (s.includes('alpa')) return 'bg-red-50 text-red-700 border-red-200';
+    if (s.includes('sakit')) return 'bg-amber-50 text-amber-700 border-amber-200';
+    if (s.includes('cuti') || s.includes('izin')) return 'bg-blue-50 text-blue-700 border-blue-200';
+    if (s.includes('dinas')) return 'bg-indigo-50 text-indigo-700 border-indigo-200';
+    return 'bg-gray-50 text-gray-700 border-gray-200';
+}
 
-    // Filter riwayat untuk pengguna yang sedang login
-    const userHistory = allHistory.filter(h => h.nip === currentUserNip && h.waktu);
+function htmlKartuRiwayat(item, lengkap = false) {
+    const judul = item.judul || item.kategori || 'Kegiatan';
+    const status = item.status_kehadiran || 'Alpa';
+    const badgeClass = warnaStatusKehadiran(status);
+    const waktuTampil = item.waktu_absen || item.tanggal || '';
+    const waktu = waktuTampil ? formatTanggalWaktuIndonesia(waktuTampil) : '-';
 
-    if (userHistory.length === 0) {
-        container.innerHTML = '<div class="text-center text-gray-400 text-sm py-4">Belum ada riwayat absensi lokal.</div>';
-        return;
-    }
-
-    container.innerHTML = userHistory.map(h => {
+    if (!lengkap) {
         return `
-            <div class="bg-gray-50 p-3 rounded-xl border border-gray-100 flex justify-between items-center text-xs shadow-sm">
-                <div>
-                    <h6 class="font-bold text-gray-800 truncate w-48 mb-0.5">${escapeHtml(h.judul)}</h6>
-                    <span class="text-gray-500 font-medium">${formatTanggalWaktuIndonesia(h.waktu)}</span>
+            <div class="bg-gray-50 p-3 rounded-xl border border-gray-100 flex justify-between items-center gap-3 text-xs shadow-sm">
+                <div class="min-w-0">
+                    <h6 class="font-bold text-gray-800 truncate mb-0.5">${escapeHtml(judul)}</h6>
+                    <span class="text-gray-500 font-medium">${escapeHtml(waktu)}</span>
                 </div>
-                <span class="bg-green-50 text-green-700 font-bold px-2 py-1 rounded-md border border-green-200">
-                    ${h.sesi || 'Hadir'}
+                <span class="shrink-0 font-bold px-2 py-1 rounded-md border ${badgeClass}">
+                    ${escapeHtml(status)}
                 </span>
             </div>
         `;
-    }).join('');
+    }
+
+    const keterangan = item.keterangan && item.keterangan !== '-' ? item.keterangan : '';
+    return `
+        <div class="bg-white p-4 rounded-2xl border border-gray-200 shadow-sm text-xs space-y-2">
+            <div class="flex justify-between items-start gap-3">
+                <h6 class="font-bold text-gray-800 text-sm leading-snug">${escapeHtml(judul)}</h6>
+                <span class="shrink-0 font-bold px-2.5 py-1 rounded-md border ${badgeClass}">${escapeHtml(status)}</span>
+            </div>
+            <div class="space-y-1 text-gray-600">
+                <div class="flex items-start gap-2">
+                    <i class="bi bi-calendar-event text-red-700 mt-0.5"></i>
+                    <span><strong class="text-gray-800">${escapeHtml(waktu)}</strong></span>
+                </div>
+                ${item.kode_akses ? `<div class="flex items-start gap-2"><i class="bi bi-upc text-red-700 mt-0.5"></i><span>Kode: ${escapeHtml(item.kode_akses)}</span></div>` : ''}
+                <div class="flex items-start gap-2">
+                    <i class="bi bi-patch-check text-red-700 mt-0.5"></i>
+                    <span>Verifikasi: ${escapeHtml(item.status_verifikasi || '-')}</span>
+                </div>
+                ${item.lokasi ? `<div class="flex items-start gap-2"><i class="bi bi-geo-alt text-red-700 mt-0.5"></i><span class="break-words">${escapeHtml(item.lokasi)}</span></div>` : ''}
+                ${keterangan ? `<div class="flex items-start gap-2"><i class="bi bi-chat-left-text text-red-700 mt-0.5"></i><span class="break-words">${escapeHtml(keterangan)}</span></div>` : ''}
+            </div>
+        </div>
+    `;
 }
 
-async function hapusRiwayatLokal() {
-    const token = await localforage.getItem("asn_jwt_token");
-    if (!token) return; // Tidak melakukan apa-apa jika tidak login
-    const user = parseJwt(token);
-    if (!user || !user.nip) return;
-    const currentUserNip = user.nip;
+async function muatRiwayatAbsensi() {
+    const container = document.getElementById('listRiwayatLokal');
+    if (!container) return;
 
-    Swal.fire({
-        title: 'Hapus Riwayat Lokal?',
-        html: "Anda akan menghapus semua riwayat absensi <strong>Anda</strong> di perangkat ini. Riwayat pengguna lain tidak akan terpengaruh.",
-        icon: 'warning',
-        showCancelButton: true,
-        confirmButtonColor: '#d33',
-        cancelButtonColor: '#3085d6',
-        confirmButtonText: 'Ya, Hapus!',
-        cancelButtonText: 'Batal'
-    }).then(async (result) => {
-        if (result.isConfirmed) {
-            let allHistory = await localforage.getItem('riwayat_absen') || [];
-            const remainingHistory = allHistory.filter(h => h.nip !== currentUserNip);
-            await localforage.setItem('riwayat_absen', remainingHistory);
-            // Render ulang untuk menampilkan daftar yang sudah kosong
-            renderRiwayatLokal();
-            Swal.fire({ toast: true, position: 'top-end', showConfirmButton: false, timer: 2000, icon: 'success', title: 'Riwayat Anda telah dibersihkan.' });
+    if (riwayatAbsensiInFlight) return riwayatAbsensiInFlight;
+
+    container.innerHTML = '<div class="text-center text-gray-400 text-sm py-4"><i class="bi bi-arrow-repeat animate-spin inline-block"></i> Memuat riwayat...</div>';
+
+    riwayatAbsensiInFlight = (async () => {
+        const hasil = await ambilRiwayatAbsensi({ limit: 5 });
+        if (!hasil.ok) {
+            container.innerHTML = `<div class="text-center text-gray-400 text-sm py-4">${escapeHtml(hasil.message)}</div>`;
+            return;
         }
-    });
+        if (hasil.data.length === 0) {
+            container.innerHTML = '<div class="text-center text-gray-400 text-sm py-4">Belum ada riwayat absensi.</div>';
+            return;
+        }
+        container.innerHTML = hasil.data.map(item => htmlKartuRiwayat(item, false)).join('');
+    })();
+
+    try {
+        await riwayatAbsensiInFlight;
+    } finally {
+        riwayatAbsensiInFlight = null;
+    }
+}
+
+function initFilterRiwayatTahun() {
+    const selectTahun = document.getElementById('filterRiwayatTahun');
+    const selectBulan = document.getElementById('filterRiwayatBulan');
+    if (!selectTahun) return;
+
+    const now = new Date();
+    const tahunIni = now.getFullYear();
+    if (selectTahun.options.length === 0) {
+        for (let y = tahunIni; y >= tahunIni - 2; y--) {
+            const opt = document.createElement('option');
+            opt.value = String(y);
+            opt.textContent = String(y);
+            selectTahun.appendChild(opt);
+        }
+    }
+    if (selectBulan && !selectBulan.dataset.initialized) {
+        selectBulan.value = String(now.getMonth() + 1);
+        selectTahun.value = String(tahunIni);
+        selectBulan.dataset.initialized = 'true';
+    }
+}
+
+async function bukaRiwayatLengkap() {
+    initFilterRiwayatTahun();
+    switchView('view-riwayat-absensi');
+    history.pushState({ view: 'riwayat-absensi' }, "Riwayat Absensi", '#riwayat');
+    await tampilkanRiwayatBulanan();
+}
+
+function kembaliKeDashboard() {
+    if (location.hash === '#riwayat') {
+        history.back();
+    } else {
+        switchView('view-dashboard');
+    }
+}
+
+async function tampilkanRiwayatBulanan() {
+    const container = document.getElementById('listRiwayatBulanan');
+    const ringkasan = document.getElementById('ringkasanRiwayatBulanan');
+    if (!container) return;
+
+    const bulan = Number(document.getElementById('filterRiwayatBulan')?.value);
+    const tahun = Number(document.getElementById('filterRiwayatTahun')?.value);
+    const rentang = hitungRentangBulanan(tahun, bulan);
+    if (!rentang) {
+        container.innerHTML = '<div class="text-center text-gray-400 text-sm py-4">Pilih bulan dan tahun terlebih dahulu.</div>';
+        return;
+    }
+
+    if (ringkasan) ringkasan.textContent = `Menampilkan riwayat ${labelBulanIndonesia(bulan)} ${tahun}`;
+    container.innerHTML = '<div class="text-center text-gray-400 text-sm py-4"><i class="bi bi-arrow-repeat animate-spin inline-block"></i> Memuat riwayat...</div>';
+
+    const hasil = await ambilRiwayatAbsensi({ ...rentang, limit: 100 });
+    if (!hasil.ok) {
+        container.innerHTML = `<div class="text-center text-gray-400 text-sm py-4">${escapeHtml(hasil.message)}</div>`;
+        return;
+    }
+    if (hasil.data.length === 0) {
+        container.innerHTML = '<div class="text-center text-gray-400 text-sm py-6">Tidak ada riwayat absensi pada bulan ini.</div>';
+        return;
+    }
+    const total = hasil.pagination?.total_rows ?? hasil.data.length;
+    if (ringkasan) ringkasan.textContent = `${total} riwayat • ${labelBulanIndonesia(bulan)} ${tahun}`;
+    container.innerHTML = hasil.data.map(item => htmlKartuRiwayat(item, true)).join('');
 }
 
 // ==========================================
@@ -911,7 +1037,7 @@ async function hapusRiwayatLokal() {
 async function handleSuccessfulLogin(token) {
     await localforage.setItem("asn_jwt_token", token);
     renderProfil();
-    renderRiwayatLokal();
+    muatRiwayatAbsensi();
 
     // Cek versi cache OPD, sama seperti di checkAuthStatus
     const cachedOpdVersion = await localforage.getItem('opd_cache_version');

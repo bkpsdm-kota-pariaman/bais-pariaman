@@ -1036,6 +1036,99 @@ class AbsenController {
         Response::json(true, 200, "Daftar OPD untuk filter berhasil diambil.", $opdForFilter);
     }
 
+    /**
+     * Riwayat absensi milik ASN yang sedang login (berdasarkan NIP di token).
+     * Filter opsional start_date/end_date (YYYY-MM-DD) pada tanggal kegiatan.
+     */
+    public function getRiwayatAbsensi() {
+        $pegawaiData = AuthHelper::validateToken();
+        $nip = trim((string)($pegawaiData['nip'] ?? ''));
+        if ($nip === '') {
+            Response::json(false, 401, "Waktu login Anda sudah habis. Silahkan login ulang.");
+            return;
+        }
+
+        $startDate = trim($_GET['start_date'] ?? '');
+        $endDate = trim($_GET['end_date'] ?? '');
+        $page = isset($_GET['page']) ? max(1, (int)$_GET['page']) : 1;
+        $limit = isset($_GET['limit']) ? min(100, max(1, (int)$_GET['limit'])) : 10;
+        $offset = ($page - 1) * $limit;
+
+        $datePattern = '/^\d{4}-\d{2}-\d{2}$/';
+        if (($startDate !== '' && !preg_match($datePattern, $startDate)) || ($endDate !== '' && !preg_match($datePattern, $endDate))) {
+            Response::json(false, 422, "Format tanggal tidak valid.");
+            return;
+        }
+        if ($startDate !== '' && $endDate !== '' && $startDate > $endDate) {
+            Response::json(false, 422, "Tanggal mulai tidak boleh melebihi tanggal selesai.");
+            return;
+        }
+
+        $conditions = ["a.nip = :nip"];
+        $params = [':nip' => $nip];
+
+        if ($startDate !== '' && $endDate !== '') {
+            $conditions[] = "j.tanggal BETWEEN :start_date AND :end_date";
+            $params[':start_date'] = $startDate;
+            $params[':end_date'] = $endDate;
+        } elseif ($startDate !== '') {
+            $conditions[] = "j.tanggal >= :start_date";
+            $params[':start_date'] = $startDate;
+        } elseif ($endDate !== '') {
+            $conditions[] = "j.tanggal <= :end_date";
+            $params[':end_date'] = $endDate;
+        }
+
+        $whereSql = implode(' AND ', $conditions);
+        $db = Database::getConnection();
+
+        $countStmt = $db->prepare("SELECT COUNT(*)
+            FROM " . DB_TBL_PREFIX . "data_absensi a
+            LEFT JOIN " . DB_TBL_PREFIX . "jadwal_kegiatan j ON a.kode_akses = j.kode_akses
+            WHERE {$whereSql}");
+        $countStmt->execute($params);
+        $totalRows = (int)$countStmt->fetchColumn();
+
+        $sql = "SELECT
+                    a.kode_akses, a.waktu AS waktu_absen, a.status_kehadiran, a.status_verifikasi,
+                    a.keterangan, a.keterangan_verifikasi, a.lokasi, a.nama_file_foto, a.kategori,
+                    j.judul, j.tanggal, j.jam_mulai, j.jam_selesai
+                FROM " . DB_TBL_PREFIX . "data_absensi a
+                LEFT JOIN " . DB_TBL_PREFIX . "jadwal_kegiatan j ON a.kode_akses = j.kode_akses
+                WHERE {$whereSql}
+                ORDER BY j.tanggal DESC, a.waktu DESC
+                LIMIT :limit OFFSET :offset";
+
+        $stmt = $db->prepare($sql);
+        foreach ($params as $key => $value) {
+            $stmt->bindValue($key, $value);
+        }
+        $stmt->bindValue(':limit', $limit, PDO::PARAM_INT);
+        $stmt->bindValue(':offset', $offset, PDO::PARAM_INT);
+        $stmt->execute();
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        foreach ($rows as &$row) {
+            if (trim((string)$row['status_kehadiran']) === '') {
+                $row['status_kehadiran'] = 'Alpa';
+            }
+            if (trim((string)$row['status_verifikasi']) === '') {
+                $row['status_verifikasi'] = 'ALPA';
+            }
+        }
+        unset($row);
+
+        Response::json(true, 200, "Riwayat absensi berhasil diambil.", [
+            'data' => $rows,
+            'pagination' => [
+                'total_rows' => $totalRows,
+                'total_pages' => $limit > 0 ? (int)ceil($totalRows / $limit) : 0,
+                'current_page' => $page,
+                'limit' => $limit
+            ]
+        ]);
+    }
+
     public function verifikasiAbsen() {
         $adminData = AdminAuthHelper::validate();
         $db = Database::getConnection();
