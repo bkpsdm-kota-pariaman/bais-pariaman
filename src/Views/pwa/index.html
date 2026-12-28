@@ -440,20 +440,18 @@
             </div>
 
             <div class="px-5 mt-8 pb-8">
-                <div class="flex justify-between items-center mb-3">
-                    <h6 class="font-bold text-gray-600"><i class="bi bi-clock-history"></i> Riwayat Absensi</h6>
-                    <div class="flex items-center gap-2">
-                        <button type="button" onclick="muatRiwayatAbsensi()" title="Muat ulang riwayat"
-                            class="text-red-700 border border-red-200 bg-red-50 hover:bg-red-100 active:scale-95 transition px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1">
-                            <i class="bi bi-arrow-clockwise"></i>
-                            <span>Muat Ulang</span>
-                        </button>
-                        <button type="button" onclick="bukaRiwayatLengkap()"
-                            class="text-white bg-red-700 hover:bg-red-800 active:scale-95 transition px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1">
-                            <span>Lihat Selengkapnya</span>
-                            <i class="bi bi-chevron-right"></i>
-                        </button>
-                    </div>
+                <h6 class="font-bold text-gray-600 mb-2"><i class="bi bi-clock-history"></i> Riwayat Absensi</h6>
+                <div class="flex items-center justify-start gap-2 mb-3">
+                    <button type="button" onclick="muatRiwayatAbsensi()" title="Muat ulang riwayat"
+                        class="text-red-700 border border-red-200 bg-red-50 hover:bg-red-100 active:scale-95 transition px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1">
+                        <i class="bi bi-arrow-clockwise"></i>
+                        <span>Muat Ulang</span>
+                    </button>
+                    <button type="button" onclick="bukaRiwayatLengkap()"
+                        class="text-white bg-red-700 hover:bg-red-800 active:scale-95 transition px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1">
+                        <span>Lihat Selengkapnya</span>
+                        <i class="bi bi-chevron-right"></i>
+                    </button>
                 </div>
                 <div id="listRiwayatLokal" class="space-y-3 max-h-[300px] overflow-y-auto pr-2 custom-scrollbar">
                     <!-- List items will be injected here -->
