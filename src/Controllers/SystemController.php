@@ -11,6 +11,38 @@ use PDO;
 class SystemController {
 
     /**
+     * Host yang boleh menjadi tujuan tautan absensi cadangan.
+     * Nilai tersimpan di database hanya dapat diubah Super Admin, tetapi tetap
+     * divalidasi di sini agar tautan yang salah/tidak dikenal tidak pernah
+     * dipakai untuk mengalihkan pengguna.
+     */
+    private const HOST_ABSENSI_CADANGAN = [
+        'bais-pariaman.pariamankota.go.id',
+        'lila.pariamankota.go.id',
+        'script.google.com',
+        'forms.gle',
+        'docs.google.com',
+    ];
+
+    /**
+     * Memvalidasi tautan tujuan absensi cadangan.
+     * Hanya http/https dengan host yang terdaftar yang diterima.
+     */
+    private function tautanCadanganValid(?string $link): bool {
+        if ($link === null || $link === '') {
+            return false;
+        }
+        $bagian = parse_url($link);
+        if ($bagian === false || empty($bagian['scheme']) || empty($bagian['host'])) {
+            return false;
+        }
+        if (!in_array(strtolower($bagian['scheme']), ['http', 'https'], true)) {
+            return false;
+        }
+        return in_array(strtolower($bagian['host']), self::HOST_ABSENSI_CADANGAN, true);
+    }
+
+    /**
      * [Public API] Healthcheck / Ping test API.
      */
     public function ping() {
@@ -36,6 +68,12 @@ class SystemController {
             return;
         }
 
+        if (!$this->tautanCadanganValid($link)) {
+            error_log("[Absensi Cadangan] Tautan tersimpan tidak lolos validasi host/skema: " . $link);
+            Response::json(false, 422, "Link absensi cadangan tidak valid. Hubungi BKPSDM Kota Pariaman.", null);
+            return;
+        }
+
         Response::json(true, 200, "Link absensi cadangan berhasil diambil.", [
             'link_absensi_cadangan' => $link
         ]);
@@ -57,6 +95,12 @@ class SystemController {
 
         if (!$link) {
             Response::json(false, 404, "Pengaturan link absensi cadangan tidak ditemukan di database.", null);
+            return;
+        }
+
+        if (!$this->tautanCadanganValid($link)) {
+            error_log("[Absensi Cadangan] Redirect ditolak, tautan tidak valid: " . $link);
+            Response::json(false, 422, "Link absensi cadangan tidak valid. Hubungi BKPSDM Kota Pariaman.", null);
             return;
         }
 
