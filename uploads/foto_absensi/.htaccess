@@ -1,0 +1,30 @@
+# Proteksi folder unggahan.
+# Folder ini menyimpan berkas kiriman pengguna; tidak boleh ada yang dieksekusi.
+# Tanpa berkas ini, salah konfigurasi document root dapat membuat berkas .php
+# hasil unggahan ikut dieksekusi server.
+
+# Nonaktifkan mesin PHP (mod_php).
+<IfModule mod_php.c>
+    php_flag engine off
+</IfModule>
+<IfModule mod_php7.c>
+    php_flag engine off
+</IfModule>
+<IfModule mod_php8.c>
+    php_flag engine off
+</IfModule>
+
+# Jangan pernah menyerahkan skrip ke handler PHP: sajikan sebagai teks biasa.
+<IfModule mod_mime.c>
+    RemoveHandler .php .phtml .php3 .php4 .php5 .php7 .php8 .phps .pht
+    RemoveType .php .phtml .php3 .php4 .php5 .php7 .php8 .phps .pht
+    AddType text/plain .php .phtml .php3 .php4 .php5 .php7 .php8 .phps .pht
+</IfModule>
+
+# Nonaktifkan CGI dan daftar direktori.
+Options -ExecCGI -Indexes
+
+# Cegah berkas ini ikut disajikan.
+<FilesMatch "^\.">
+    Require all denied
+</FilesMatch>

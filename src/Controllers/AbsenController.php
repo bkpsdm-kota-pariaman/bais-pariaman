@@ -104,8 +104,13 @@ class AbsenController {
             }
         }
 
-        // Tentukan Waktu Resmi Presensi
-        if (!empty($submittedAtInput)) {
+        // Tentukan Waktu Resmi Presensi.
+        // submittedAt hanya boleh berasal dari Worker, karena kanal itu diautentikasi
+        // dengan X-Worker-Secret dan nilainya diisi server Worker (bukan klien).
+        // Request langsung dari PWA selalu memakai waktu server agar klien tidak
+        // dapat memundurkan waktu untuk melewati aturan strict time.
+        $pakaiWaktuWorker = $isWorker && !empty($submittedAtInput);
+        if ($pakaiWaktuWorker) {
             try {
                 $now = new DateTime($submittedAtInput);
                 $now->setTimezone(new DateTimeZone('Asia/Jakarta'));
@@ -114,6 +119,13 @@ class AbsenController {
             }
         } else {
             $now = new DateTime('now', new DateTimeZone('Asia/Jakarta'));
+        }
+        if ($submittedAtInput !== null && !$pakaiWaktuWorker) {
+            LogHelper::write('warning', 'submittedAt dari klien diabaikan pada request langsung.', [
+                'nip' => $pegawaiData['nip'] ?? ($payload['nip'] ?? null),
+                'kode_akses' => $kodeAkses,
+                'submittedAt_dikirim' => is_scalar($submittedAtInput) ? (string)$submittedAtInput : gettype($submittedAtInput)
+            ]);
         }
         $waktu = $now->format('Y-m-d H:i:s');
         $tanggalServer = $now->format('Y-m-d');
@@ -455,7 +467,8 @@ class AbsenController {
         $config = require APP_PATH . '/config/config.php';
         $workerSecret = $config['worker_secret'] ?? null;
         $requestSecret = $_SERVER['HTTP_X_WORKER_SECRET'] ?? null;
-        $isWorker = ($workerSecret && $requestSecret && $requestSecret === $workerSecret);
+        // Perbandingan constant-time agar panjang/waktu pencocokan tidak bocor.
+        $isWorker = ($workerSecret && $requestSecret && hash_equals((string)$workerSecret, (string)$requestSecret));
 
         $inputJSON = file_get_contents('php://input');
         $inputData = json_decode($inputJSON, true);

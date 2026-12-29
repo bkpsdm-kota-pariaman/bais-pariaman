@@ -148,7 +148,8 @@ class AuthController {
         $workerSecret = $config['worker_secret'] ?? null;
         $requestSecret = $_SERVER['HTTP_X_WORKER_SECRET'] ?? null;
 
-        if (!$workerSecret || !$requestSecret || $requestSecret !== $workerSecret) {
+        // Perbandingan constant-time agar panjang/waktu pencocokan tidak bocor.
+        if (!$workerSecret || !$requestSecret || !hash_equals((string)$workerSecret, (string)$requestSecret)) {
             Response::json(false, 403, "Akses ditolak. Invalid secret.");
             return;
         }
