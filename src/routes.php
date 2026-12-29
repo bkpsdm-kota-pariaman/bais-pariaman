@@ -43,6 +43,7 @@ return function(RouteCollector $r) {
     $r->addRoute('POST', '/absen-cepat/submit', ['App\Controllers\AbsenController', 'submitCepat']);
     $r->addRoute('POST', '/absen/submit-bulk', ['App\Controllers\AbsenController', 'submitBulk']);
     $r->addRoute('GET', '/riwayat-absensi', ['App\Controllers\AbsenController', 'getRiwayatAbsensi']);
+    $r->addRoute('POST', '/konfirmasi-ketidakhadiran', ['App\Controllers\AbsenController', 'konfirmasiKetidakhadiran']);
     
     // Rekap & Statistik Admin
     $r->addRoute('GET', '/admin/rekap/{kode_akses}', ['App\Controllers\AbsenController', 'getRekap']);

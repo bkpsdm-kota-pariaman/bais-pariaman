@@ -51,7 +51,7 @@ function loadApp() {
   context.window.matchMedia = jest.fn(() => ({ matches: false }));
   vm.createContext(context);
   vm.runInContext(
-    `${source}\n;globalThis.__appTest = { hitungRentangBulanan, labelBulanIndonesia, warnaStatusKehadiran, htmlKartuRiwayat, ambilRiwayatAbsensi };`,
+    `${source}\n;globalThis.__appTest = { hitungRentangBulanan, labelBulanIndonesia, warnaStatusKehadiran, htmlKartuRiwayat, ambilRiwayatAbsensi, statusBisaDikonfirmasi };`,
     context
   );
   return context;
@@ -362,5 +362,55 @@ describe('hitung mundur riwayat setelah submit absensi', () => {
 
     expect(aktif).toBe(false);
     expect(store.has('riwayat_pending_until')).toBe(false);
+  });
+});
+
+describe('konfirmasi ketidakhadiran pada kartu riwayat', () => {
+  it('hanya status Alpa yang belum dikonfirmasi yang bisa dikonfirmasi', () => {
+    const app = loadApp();
+    const { statusBisaDikonfirmasi } = app.__appTest;
+
+    expect(statusBisaDikonfirmasi({ status_kehadiran: 'Alpa', status_verifikasi: 'ALPA' })).toBe(true);
+    expect(statusBisaDikonfirmasi({ status_kehadiran: 'Alpa', status_verifikasi: '' })).toBe(true);
+    expect(statusBisaDikonfirmasi({ status_kehadiran: 'Hadir', status_verifikasi: 'Terverifikasi Sistem' })).toBe(false);
+    // Sudah dikonfirmasi -> menunggu verifikasi admin, tidak boleh dikonfirmasi lagi
+    expect(statusBisaDikonfirmasi({ status_kehadiran: 'Alpa', status_verifikasi: 'Menunggu Verifikasi Admin' })).toBe(false);
+  });
+
+  it('kartu ringkas (dashboard) tidak menampilkan tombol konfirmasi', () => {
+    const app = loadApp();
+    const html = app.__appTest.htmlKartuRiwayat({
+      judul: 'Apel Pagi',
+      status_kehadiran: 'Alpa',
+      status_verifikasi: 'ALPA',
+      waktu_absen: '2026-12-01 08:00:00',
+    }, false);
+    expect(html).not.toContain('Konfirmasi Ketidakhadiran');
+  });
+
+  it('kartu lengkap Alpa menampilkan tombol konfirmasi dengan kode akses', () => {
+    const app = loadApp();
+    const html = app.__appTest.htmlKartuRiwayat({
+      judul: 'Apel Pagi',
+      kode_akses: 'KODE12',
+      status_kehadiran: 'Alpa',
+      status_verifikasi: 'ALPA',
+      waktu_absen: '2026-12-01 08:00:00',
+    }, true);
+    expect(html).toContain('Konfirmasi Ketidakhadiran');
+    expect(html).toContain('bukaModalKonfirmasiKetidakhadiran(this.dataset.kode)');
+    expect(html).toContain('data-kode="KODE12"');
+  });
+
+  it('kartu lengkap Hadir tidak menampilkan tombol konfirmasi', () => {
+    const app = loadApp();
+    const html = app.__appTest.htmlKartuRiwayat({
+      judul: 'Apel Pagi',
+      kode_akses: 'KODE12',
+      status_kehadiran: 'Hadir',
+      status_verifikasi: 'Terverifikasi Sistem',
+      waktu_absen: '2026-12-01 08:00:00',
+    }, true);
+    expect(html).not.toContain('Konfirmasi Ketidakhadiran');
   });
 });

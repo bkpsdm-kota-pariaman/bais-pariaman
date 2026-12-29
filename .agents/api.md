@@ -1824,6 +1824,101 @@ Authorization: Bearer <TOKEN_ASN>
 
 ---
 
+### 9.3.2 Konfirmasi Ketidakhadiran ASN (Server Origin)
+- **Tipe:** `[CONTROLLER]` (`AbsenController::konfirmasiKetidakhadiran`)
+- **Method:** `POST`
+- **Path:** `/api/konfirmasi-ketidakhadiran`
+- **Akses:** Bearer Token (ASN)
+- **Content-Type:** `multipart/form-data`
+
+**Deskripsi:**
+Memungkinkan ASN mengonfirmasi ketidakhadiran untuk absensi **miliknya sendiri** yang masih berstatus `Alpa`. `nip` **selalu** diambil dari token JWT; nilai `nip` pada payload/form diabaikan sehingga user tidak dapat mengubah absensi milik orang lain.
+
+**Input Form Data:**
+- `kode_akses` (string, wajib): Kode akses kegiatan.
+- `status_kehadiran` (string, wajib): Salah satu dari `Dinas Dalam Daerah`, `Dinas Luar Daerah`, `Cuti`, `Tugas Belajar`, `Izin Atasan`, `Sakit`, `Kegiatan lain dengan SPT`, `Lainnya`.
+- `keterangan` (string, wajib): Alasan ketidakhadiran.
+- `bukti_dukung` (file, wajib): Gambar atau PDF, maksimal 1 MB.
+
+**Perilaku Backend:**
+- `status_verifikasi` diset menjadi `Menunggu Verifikasi Admin`.
+- `keterangan` (milik pegawai) dan `nama_file_foto` diperbarui.
+- `keterangan_verifikasi` **tidak diubah** karena kolom tersebut milik admin.
+- Hanya baris dengan `status_kehadiran` = `Alpa` yang dapat diproses (`UPDATE ... WHERE LOWER(TRIM(status_kehadiran)) = 'alpa'`).
+- Perubahan dicatat pada `log_absensi` dengan `jenis_aksi` = `edit`.
+
+**Contoh Request:**
+```http
+POST /api/konfirmasi-ketidakhadiran HTTP/1.1
+Host: api-origin.domain.go.id
+Authorization: Bearer <TOKEN_ASN>
+Content-Type: multipart/form-data; boundary=----BOUNDARY
+
+------BOUNDARY
+Content-Disposition: form-data; name="kode_akses"
+
+KODE12
+------BOUNDARY
+Content-Disposition: form-data; name="status_kehadiran"
+
+Sakit
+------BOUNDARY
+Content-Disposition: form-data; name="keterangan"
+
+Sakit demam
+------BOUNDARY
+Content-Disposition: form-data; name="bukti_dukung"; filename="surat.pdf"
+Content-Type: application/pdf
+
+------BOUNDARY--
+```
+
+**Output Berhasil (`status: true`):**
+```json
+{
+  "status": true,
+  "code": 200,
+  "message": "Konfirmasi ketidakhadiran berhasil dikirim.",
+  "data": {
+    "kode_akses": "KODE12",
+    "status_kehadiran": "Sakit",
+    "status_verifikasi": "Menunggu Verifikasi Admin",
+    "keterangan": "Sakit demam",
+    "nama_file_foto": "konfirmasi_KODE12_123456789012345678_1700000000_abcd1234.pdf"
+  }
+}
+```
+
+**Output Error (`status: false`):**
+```json
+{
+  "status": false,
+  "code": 422,
+  "message": "Bukti dukung wajib diunggah.",
+  "data": null
+}
+```
+
+```json
+{
+  "status": false,
+  "code": 404,
+  "message": "Data absensi tidak ditemukan untuk akun Anda pada kegiatan ini.",
+  "data": null
+}
+```
+
+```json
+{
+  "status": false,
+  "code": 403,
+  "message": "Konfirmasi hanya dapat dilakukan untuk absensi berstatus Alpa.",
+  "data": null
+}
+```
+
+---
+
 ### 9.4 Rekap Absensi Kegiatan
 - **Tipe:** `[CONTROLLER]` (`AbsenController::getRekap`)
 - **Method:** `GET`
