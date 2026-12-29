@@ -2,7 +2,7 @@
 
 const ORIGIN_SERVER_URL = "https://lila.pariamankota.go.id/bais-pariaman";
 const API_BASE_URL = `${ORIGIN_SERVER_URL}/api`;
-const APP_VERSION = 'v6.2.65'; // <-- EDIT VERSI APLIKASI SECARA MANUAL DI SINI
+const APP_VERSION = 'v6.2.73'; // <-- EDIT VERSI APLIKASI SECARA MANUAL DI SINI
 
 /**
  * =================================================================
@@ -820,6 +820,76 @@ async function renderProfil() {
 // 3. RIWAYAT ABSENSI (DATABASE)
 // ==========================================
 let riwayatAbsensiInFlight = null;
+let riwayatCountdownInterval = null;
+
+// Kunci localforage untuk menyimpan BATAS WAKTU (deadline), bukan sisa detik.
+// Dengan begitu hitung mundur tetap benar walau browser ditutup lalu dibuka lagi.
+const RIWAYAT_PENDING_KEY = 'riwayat_pending_until';
+const RIWAYAT_PENDING_MS = 20000;
+
+function hentikanCountdownRiwayat() {
+    if (riwayatCountdownInterval) {
+        clearInterval(riwayatCountdownInterval);
+        riwayatCountdownInterval = null;
+    }
+}
+
+/**
+ * Menghapus state "sedang diproses" beserta tampilan hitung mundurnya.
+ */
+async function hapusRiwayatPending() {
+    hentikanCountdownRiwayat();
+    await localforage.removeItem(RIWAYAT_PENDING_KEY);
+    const box = document.getElementById('countdownRiwayat');
+    if (box) box.classList.add('hidden-view');
+}
+
+/**
+ * Menandai bahwa absensi baru saja dikirim dan datanya belum tentu tersedia
+ * di database (mis. masih di antrian Cloudflare Worker).
+ * Menyimpan deadline agar hitung mundur tetap akurat lintas reload.
+ */
+async function tandaiRiwayatSedangDiproses(durasiMs = RIWAYAT_PENDING_MS) {
+    await localforage.setItem(RIWAYAT_PENDING_KEY, Date.now() + durasiMs);
+    await mulaiCountdownRiwayat();
+}
+
+/**
+ * Menampilkan hitung mundur bila deadline masih aktif.
+ * @returns {Promise<boolean>} true jika daftar riwayat disembunyikan sementara.
+ */
+async function mulaiCountdownRiwayat() {
+    const box = document.getElementById('countdownRiwayat');
+    const teks = document.getElementById('countdownRiwayatTeks');
+    const container = document.getElementById('listRiwayatLokal');
+
+    const until = Number(await localforage.getItem(RIWAYAT_PENDING_KEY)) || 0;
+    if (!until || until <= Date.now()) {
+        if (until) await hapusRiwayatPending();
+        return false;
+    }
+    if (!box || !teks) return false;
+
+    hentikanCountdownRiwayat();
+    if (container) container.classList.add('hidden-view');
+    box.classList.remove('hidden-view');
+
+    const renderSisa = () => {
+        const sisaDetik = Math.max(0, Math.ceil((until - Date.now()) / 1000));
+        teks.textContent = `Data absensi kegiatan Anda sedang diproses. Data akan muncul otomatis di sini dalam ${sisaDetik} detik...`;
+        return sisaDetik;
+    };
+    renderSisa();
+
+    riwayatCountdownInterval = setInterval(async () => {
+        if (renderSisa() > 0) return;
+        await hapusRiwayatPending();
+        if (container) container.classList.remove('hidden-view');
+        await muatRiwayatAbsensi();
+    }, 1000);
+
+    return true;
+}
 
 async function simpanRiwayatLokal(judul, sesi, waktu, kodeAkses, nip) {
     if (!nip) return; // Jangan simpan jika tidak ada NIP
@@ -886,12 +956,33 @@ function warnaStatusKehadiran(status) {
     return 'bg-gray-50 text-gray-700 border-gray-200';
 }
 
+/**
+ * Warna pill untuk status verifikasi agar mudah dikenali.
+ */
+function warnaStatusVerifikasi(status) {
+    const s = String(status || '').toLowerCase();
+    if (s === '' || s.includes('alpa')) return 'bg-gray-100 text-gray-700 border-gray-300';
+    if (s.includes('menunggu')) return 'bg-amber-50 text-amber-700 border-amber-200';
+    if (s.includes('ditolak')) return 'bg-red-50 text-red-700 border-red-200';
+    if (s.includes('sistem')) return 'bg-blue-50 text-blue-700 border-blue-200';
+    if (s.includes('admin')) return 'bg-green-50 text-green-700 border-green-200';
+    return 'bg-gray-50 text-gray-700 border-gray-200';
+}
+
 function htmlKartuRiwayat(item, lengkap = false) {
     const judul = item.judul || item.kategori || 'Kegiatan';
     const status = item.status_kehadiran || 'Alpa';
     const badgeClass = warnaStatusKehadiran(status);
     const waktuTampil = item.waktu_absen || item.tanggal || '';
     const waktu = waktuTampil ? formatTanggalWaktuIndonesia(waktuTampil) : '-';
+    const bisaKonfirmasi = lengkap && statusBisaDikonfirmasi(item);
+    const tombolKonfirmasi = bisaKonfirmasi
+        ? `<button type="button" data-kode="${escapeHtml(item.kode_akses || '')}" onclick="bukaModalKonfirmasiKetidakhadiran(this.dataset.kode)"
+                class="w-full mt-1 bg-red-700 hover:bg-red-800 active:scale-95 transition text-white font-bold py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 shadow-sm">
+                <i class="bi bi-clipboard-check"></i>
+                <span>Konfirmasi Ketidakhadiran</span>
+            </button>`
+        : '';
 
     if (!lengkap) {
         return `
@@ -922,21 +1013,38 @@ function htmlKartuRiwayat(item, lengkap = false) {
                 ${item.kode_akses ? `<div class="flex items-start gap-2"><i class="bi bi-upc text-red-700 mt-0.5"></i><span>Kode: ${escapeHtml(item.kode_akses)}</span></div>` : ''}
                 <div class="flex items-start gap-2">
                     <i class="bi bi-patch-check text-red-700 mt-0.5"></i>
-                    <span>Verifikasi: ${escapeHtml(item.status_verifikasi || '-')}</span>
+                    <span class="font-bold px-2 py-0.5 rounded-md border ${warnaStatusVerifikasi(item.status_verifikasi)}">${escapeHtml(item.status_verifikasi || 'ALPA')}</span>
                 </div>
                 ${item.lokasi ? `<div class="flex items-start gap-2"><i class="bi bi-geo-alt text-red-700 mt-0.5"></i><span class="break-words">${escapeHtml(item.lokasi)}</span></div>` : ''}
                 ${keterangan ? `<div class="flex items-start gap-2"><i class="bi bi-chat-left-text text-red-700 mt-0.5"></i><span class="break-words">${escapeHtml(keterangan)}</span></div>` : ''}
             </div>
+            ${tombolKonfirmasi}
         </div>
     `;
+}
+
+/**
+ * Konfirmasi ketidakhadiran hanya tersedia untuk absensi berstatus Alpa
+ * yang belum diajukan (status verifikasi masih ALPA).
+ */
+function statusBisaDikonfirmasi(item) {
+    const kehadiran = String(item.status_kehadiran || '').trim().toLowerCase();
+    if (kehadiran !== 'alpa') return false;
+    const verifikasi = String(item.status_verifikasi || '').trim().toLowerCase();
+    // 'alpa' = belum ada pengajuan; 'menunggu verifikasi admin' = sudah dikonfirmasi.
+    return verifikasi === 'alpa' || verifikasi === '';
 }
 
 async function muatRiwayatAbsensi() {
     const container = document.getElementById('listRiwayatLokal');
     if (!container) return;
 
+    // Bila absensi baru saja dikirim dan masih diproses, jangan tarik data dulu.
+    if (await mulaiCountdownRiwayat()) return;
+
     if (riwayatAbsensiInFlight) return riwayatAbsensiInFlight;
 
+    container.classList.remove('hidden-view');
     container.innerHTML = '<div class="text-center text-gray-400 text-sm py-4"><i class="bi bi-arrow-repeat animate-spin inline-block"></i> Memuat riwayat...</div>';
 
     riwayatAbsensiInFlight = (async () => {
@@ -1024,6 +1132,113 @@ async function tampilkanRiwayatBulanan() {
     const total = hasil.pagination?.total_rows ?? hasil.data.length;
     if (ringkasan) ringkasan.textContent = `${total} riwayat • ${labelBulanIndonesia(bulan)} ${tahun}`;
     container.innerHTML = hasil.data.map(item => htmlKartuRiwayat(item, true)).join('');
+}
+
+// ==========================================
+// 3b. KONFIRMASI KETIDAKHADIRAN (ASN)
+// ==========================================
+let sedangKirimKonfirmasi = false;
+
+function bukaModalKonfirmasiKetidakhadiran(kodeAkses) {
+    const modal = document.getElementById('modalKonfirmasiKetidakhadiran');
+    if (!modal) return;
+
+    const inputJudul = document.getElementById('konfirmasiJudulKegiatan');
+    if (inputJudul) {
+        const tombol = Array.from(document.querySelectorAll('#listRiwayatBulanan button[data-kode]'))
+            .find((b) => b.dataset.kode === String(kodeAkses || ''));
+        const judul = tombol?.closest('.space-y-2')?.querySelector('h6')?.textContent?.trim() || '';
+        inputJudul.textContent = judul || `Kode kegiatan: ${kodeAkses || '-'}`;
+    }
+
+    const form = modal.querySelector('form');
+    if (form) form.reset();
+    modal.dataset.kodeAkses = kodeAkses || '';
+    modal.classList.remove('hidden');
+}
+
+function tutupModalKonfirmasiKetidakhadiran() {
+    const modal = document.getElementById('modalKonfirmasiKetidakhadiran');
+    if (!modal) return;
+    modal.classList.add('hidden');
+    modal.dataset.kodeAkses = '';
+}
+
+// Klik area gelap di luar kotak modal menutup modal.
+document.addEventListener('click', function (event) {
+    const modal = document.getElementById('modalKonfirmasiKetidakhadiran');
+    if (modal && event.target === modal) {
+        tutupModalKonfirmasiKetidakhadiran();
+    }
+});
+
+async function kirimKonfirmasiKetidakhadiran(event) {
+    if (event) event.preventDefault();
+    if (sedangKirimKonfirmasi) return;
+
+    const modal = document.getElementById('modalKonfirmasiKetidakhadiran');
+    if (!modal) return;
+    const kodeAkses = modal.dataset.kodeAkses || '';
+
+    const statusKehadiran = document.getElementById('konfirmasiStatusKehadiran')?.value || '';
+    const keterangan = (document.getElementById('konfirmasiKeterangan')?.value || '').trim();
+    const fileInput = document.getElementById('konfirmasiBukti');
+    const file = fileInput?.files && fileInput.files[0] ? fileInput.files[0] : null;
+
+    if (!kodeAkses) return;
+    if (!statusKehadiran) {
+        Swal.fire('Belum Lengkap', 'Pilih status kehadiran terlebih dahulu.', 'warning');
+        return;
+    }
+    if (!keterangan) {
+        Swal.fire('Belum Lengkap', 'Keterangan wajib diisi.', 'warning');
+        return;
+    }
+    const fileCheck = validateProofFile(file);
+    if (!fileCheck.isValid) {
+        if (fileCheck.reason === 'missing') {
+            Swal.fire('Bukti Dukung Wajib', 'Unggah bukti dukung terlebih dahulu.', 'warning');
+        } else {
+            showInvalidProofFileAlert();
+        }
+        return;
+    }
+
+    const formData = new FormData();
+    formData.append('kode_akses', kodeAkses);
+    formData.append('status_kehadiran', statusKehadiran);
+    formData.append('keterangan', keterangan);
+    formData.append('bukti_dukung', file);
+
+    sedangKirimKonfirmasi = true;
+    const tombol = document.getElementById('konfirmasiSubmitBtn');
+    if (tombol) tombol.disabled = true;
+
+    try {
+        const response = await fetchWithAuth(`${API_BASE_URL}/konfirmasi-ketidakhadiran`, {
+            method: 'POST',
+            body: formData
+        });
+        const json = await response.json();
+
+        if (!json || json.status !== true) {
+            Swal.fire('Gagal', (json && json.message) || 'Konfirmasi ketidakhadiran gagal dikirim.', 'error');
+            return;
+        }
+
+        tutupModalKonfirmasiKetidakhadiran();
+        await Swal.fire('Konfirmasi Diterima', 'Konfirmasi kehadiran Anda telah diterima dan akan diverifikasi oleh BKPSDM Kota Pariaman.', 'success');
+        // Setelah OK, tetap di view riwayat dan muat ulang sesuai filter terpilih
+        // dengan menekan tombol Tampilkan secara programatik.
+        const tombolTampilkan = document.querySelector('#view-riwayat-absensi button[onclick="tampilkanRiwayatBulanan()"]');
+        if (tombolTampilkan) tombolTampilkan.click();
+    } catch (e) {
+        console.error('Gagal mengirim konfirmasi ketidakhadiran:', e);
+        Swal.fire('Gagal', 'Konfirmasi ketidakhadiran gagal dikirim. Periksa koneksi Anda.', 'error');
+    } finally {
+        sedangKirimKonfirmasi = false;
+        if (tombol) tombol.disabled = false;
+    }
 }
 
 // ==========================================
@@ -2571,6 +2786,9 @@ async function kirimAbsensi() {
             targetUrl,
             async (res) => {
                 playBeepSound();
+                // Tandai lebih dulu: simpanRiwayatLokal() ikut memuat ulang daftar,
+                // jadi state pending harus sudah ada sebelum pemuatan itu berjalan.
+                await tandaiRiwayatSedangDiproses();
                 const userForHistory = await parseJwt(token);
                 if (userForHistory && userForHistory.nip && currentJadwal) {
                     let waktuServer = getCurrentServerTime().toISOString();

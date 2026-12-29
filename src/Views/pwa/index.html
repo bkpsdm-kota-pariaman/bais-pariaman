@@ -440,20 +440,22 @@
             </div>
 
             <div class="px-5 mt-8 pb-8">
-                <div class="flex justify-between items-center mb-3">
-                    <h6 class="font-bold text-gray-600"><i class="bi bi-clock-history"></i> Riwayat Absensi</h6>
-                    <div class="flex items-center gap-2">
-                        <button type="button" onclick="muatRiwayatAbsensi()" title="Muat ulang riwayat"
-                            class="text-red-700 border border-red-200 bg-red-50 hover:bg-red-100 active:scale-95 transition px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1">
-                            <i class="bi bi-arrow-clockwise"></i>
-                            <span>Muat Ulang</span>
-                        </button>
-                        <button type="button" onclick="bukaRiwayatLengkap()"
-                            class="text-white bg-red-700 hover:bg-red-800 active:scale-95 transition px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1">
-                            <span>Lihat Selengkapnya</span>
-                            <i class="bi bi-chevron-right"></i>
-                        </button>
-                    </div>
+                <h6 class="font-bold text-gray-600 mb-2"><i class="bi bi-clock-history"></i> Riwayat Absensi</h6>
+                <div class="flex items-center justify-start gap-2 mb-3">
+                    <button type="button" onclick="muatRiwayatAbsensi()" title="Muat ulang riwayat"
+                        class="text-red-700 border border-red-200 bg-red-50 hover:bg-red-100 active:scale-95 transition px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1">
+                        <i class="bi bi-arrow-clockwise"></i>
+                        <span>Muat Ulang</span>
+                    </button>
+                    <button type="button" onclick="bukaRiwayatLengkap()"
+                        class="text-white bg-red-700 hover:bg-red-800 active:scale-95 transition px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1">
+                        <span>Lihat Selengkapnya</span>
+                        <i class="bi bi-chevron-right"></i>
+                    </button>
+                </div>
+                <div id="countdownRiwayat" class="hidden-view bg-amber-50 border border-amber-200 rounded-xl p-3 mb-3 flex items-start gap-2 text-xs text-amber-800">
+                    <i class="bi bi-hourglass-split text-amber-600 text-base mt-0.5"></i>
+                    <span id="countdownRiwayatTeks" class="font-semibold leading-relaxed">Data absensi kegiatan Anda sedang diproses. Data akan muncul otomatis di sini dalam 20 detik...</span>
                 </div>
                 <div id="listRiwayatLokal" class="space-y-3 max-h-[300px] overflow-y-auto pr-2 custom-scrollbar">
                     <!-- List items will be injected here -->
@@ -1169,6 +1171,66 @@
                         class="w-full bg-red-700 active:scale-95 text-white font-bold py-3.5 rounded-xl transition shadow-md">
                         SIMPAN PROFIL
                     </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Konfirmasi Ketidakhadiran (ASN) -->
+    <div id="modalKonfirmasiKetidakhadiran"
+        class="fixed inset-0 bg-black/70 z-50 hidden flex items-center justify-center p-4 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden fade-in border border-gray-100 max-h-[90vh] flex flex-col">
+            <div class="bg-red-700 p-4 flex justify-between items-center text-white shrink-0">
+                <h5 class="font-bold flex items-center gap-2"><i class="bi bi-clipboard-check"></i> Konfirmasi Ketidakhadiran</h5>
+                <button type="button" class="text-white p-1 rounded transition" onclick="tutupModalKonfirmasiKetidakhadiran()" aria-label="Tutup">
+                    <i class="bi bi-x-lg"></i>
+                </button>
+            </div>
+            <div class="p-5 overflow-y-auto custom-scrollbar">
+                <p id="konfirmasiJudulKegiatan" class="text-xs font-semibold text-gray-500 mb-3 leading-relaxed">-</p>
+                <form onsubmit="kirimKonfirmasiKetidakhadiran(event)">
+                    <div class="mb-4">
+                        <label for="konfirmasiStatusKehadiran"
+                            class="block text-xs font-bold text-gray-600 mb-1.5 uppercase tracking-wide">Status Kehadiran</label>
+                        <select id="konfirmasiStatusKehadiran" required
+                            class="w-full px-3 py-3 rounded-xl border border-gray-300 focus:ring-2 focus:ring-red-400 outline-none text-sm font-semibold text-gray-700 bg-white">
+                            <option value="" disabled selected>-- Pilih Status --</option>
+                            <option value="Dinas Dalam Daerah">Dinas Dalam Daerah</option>
+                            <option value="Dinas Luar Daerah">Dinas Luar Daerah</option>
+                            <option value="Cuti">Cuti</option>
+                            <option value="Tugas Belajar">Tugas Belajar</option>
+                            <option value="Izin Atasan">Izin Atasan</option>
+                            <option value="Sakit">Sakit</option>
+                            <option value="Kegiatan lain dengan SPT">Kegiatan lain dengan SPT</option>
+                            <option value="Lainnya">Lainnya</option>
+                        </select>
+                    </div>
+                    <div class="mb-4">
+                        <label for="konfirmasiKeterangan"
+                            class="block text-xs font-bold text-gray-600 mb-1.5 uppercase tracking-wide">Keterangan</label>
+                        <textarea id="konfirmasiKeterangan" rows="3" required
+                            class="w-full px-3 py-3 rounded-xl border border-gray-300 focus:ring-2 focus:ring-red-400 outline-none text-sm text-gray-700 bg-white"
+                            placeholder="Contoh: Mengikuti diklatpim di Padang"></textarea>
+                    </div>
+                    <div class="mb-3">
+                        <label for="konfirmasiBukti"
+                            class="block text-xs font-bold text-gray-600 mb-1.5 uppercase tracking-wide">Bukti Dukung</label>
+                        <input type="file" id="konfirmasiBukti" required accept="image/*,application/pdf"
+                            class="w-full text-xs text-gray-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-red-50 file:text-red-700 border border-gray-300 rounded-xl p-2">
+                        <p class="text-[11px] text-gray-500 mt-1.5">Wajib. Gambar atau PDF, maksimal 1 MB.</p>
+                    </div>
+                    <div class="flex gap-2">
+                        <button type="button" onclick="tutupModalKonfirmasiKetidakhadiran()"
+                            class="w-1/3 bg-gray-100 hover:bg-gray-200 active:scale-95 transition text-gray-700 font-bold py-3 rounded-xl border border-gray-200 flex items-center justify-center gap-2">
+                            <i class="bi bi-x-circle"></i>
+                            <span>Batal</span>
+                        </button>
+                        <button type="submit" id="konfirmasiSubmitBtn"
+                            class="flex-1 bg-red-700 hover:bg-red-800 active:scale-95 transition text-white font-bold py-3 rounded-xl shadow-sm flex items-center justify-center gap-2">
+                            <i class="bi bi-send"></i>
+                            <span>KIRIM KONFIRMASI</span>
+                        </button>
+                    </div>
                 </form>
             </div>
         </div>

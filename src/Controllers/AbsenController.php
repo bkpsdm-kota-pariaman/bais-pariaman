@@ -2168,4 +2168,180 @@ class AbsenController {
         Response::json(true, 200, "Berhasil mengambil log absensi.", $payload);
     }
 
+    /**
+     * Konfirmasi ketidakhadiran oleh ASN untuk absensi miliknya sendiri
+     * yang status kehadirannya masih Alpa.
+     *
+     * NIP selalu diambil dari token JWT; nilai nip pada payload diabaikan
+     * sehingga user tidak dapat mengubah data absensi milik orang lain.
+     */
+    public function konfirmasiKetidakhadiran() {
+        $pegawaiData = AuthHelper::validateToken();
+        $nip = trim((string)($pegawaiData['nip'] ?? ''));
+        if ($nip === '') {
+            Response::json(false, 401, "Waktu login Anda sudah habis. Silahkan login ulang.");
+            return;
+        }
+
+        $statusDiizinkan = [
+            'Dinas Dalam Daerah', 'Dinas Luar Daerah', 'Cuti', 'Tugas Belajar',
+            'Izin Atasan', 'Sakit', 'Kegiatan lain dengan SPT', 'Lainnya'
+        ];
+        $statusVerifikasiBaru = 'Menunggu Verifikasi Admin';
+        $maksUkuran = 1048576;
+        $ekstensiDiizinkan = ['jpg', 'jpeg', 'png', 'pdf'];
+
+        $kodeAkses = trim((string)($_POST['kode_akses'] ?? ''));
+        $statusKehadiran = trim((string)($_POST['status_kehadiran'] ?? ''));
+        $keterangan = trim((string)($_POST['keterangan'] ?? ''));
+        $buktiDukung = $_FILES['bukti_dukung'] ?? null;
+
+        if ($kodeAkses === '' || $statusKehadiran === '' || $keterangan === '') {
+            Response::json(false, 422, "Kode kegiatan, status kehadiran, dan keterangan wajib diisi.");
+            return;
+        }
+        if (!in_array($statusKehadiran, $statusDiizinkan, true)) {
+            Response::json(false, 422, "Status kehadiran tidak valid.");
+            return;
+        }
+        if (!$buktiDukung || !isset($buktiDukung['error']) || $buktiDukung['error'] !== UPLOAD_ERR_OK) {
+            Response::json(false, 422, "Bukti dukung wajib diunggah.");
+            return;
+        }
+        if ((int)$buktiDukung['size'] > $maksUkuran) {
+            Response::json(false, 422, "Ukuran file bukti dukung maksimal 1 MB.");
+            return;
+        }
+
+        $ekstensi = strtolower(pathinfo((string)$buktiDukung['name'], PATHINFO_EXTENSION));
+        if (!in_array($ekstensi, $ekstensiDiizinkan, true)) {
+            Response::json(false, 422, "Tipe file tidak diizinkan. Hanya JPG, PNG, dan PDF yang diperbolehkan.");
+            return;
+        }
+
+        // Validasi konten file (bukan hanya ekstensi): MIME hasil deteksi isi file
+        // harus cocok dengan ekstensi yang dikirim.
+        $mimeMap = [
+            'jpg' => ['image/jpeg'],
+            'jpeg' => ['image/jpeg'],
+            'png' => ['image/png'],
+            'pdf' => ['application/pdf']
+        ];
+        $mimeTerdeteksi = null;
+        if (function_exists('finfo_open')) {
+            $finfo = finfo_open(FILEINFO_MIME_TYPE);
+            if ($finfo) {
+                $mimeTerdeteksi = finfo_file($finfo, $buktiDukung['tmp_name']);
+                finfo_close($finfo);
+            }
+        }
+        if (!$mimeTerdeteksi || !in_array($mimeTerdeteksi, $mimeMap[$ekstensi], true)) {
+            Response::json(false, 422, "Tipe file tidak diizinkan. Hanya JPG, PNG, dan PDF yang diperbolehkan.");
+            return;
+        }
+        // Pastikan gambar benar-benar dapat dibaca sebagai gambar.
+        if ($mimeTerdeteksi !== 'application/pdf' && function_exists('getimagesize')) {
+            $dimensi = @getimagesize($buktiDukung['tmp_name']);
+            if ($dimensi === false) {
+                Response::json(false, 422, "Tipe file tidak diizinkan. Hanya JPG, PNG, dan PDF yang diperbolehkan.");
+                return;
+            }
+        }
+
+        $db = Database::getConnection();
+
+        $stmtCurrent = $db->prepare("SELECT nip, nama_pegawai, status_kehadiran
+                                     FROM " . DB_TBL_PREFIX . "data_absensi
+                                     WHERE kode_akses = :ka AND nip = :nip LIMIT 1");
+        $stmtCurrent->execute([':ka' => $kodeAkses, ':nip' => $nip]);
+        $absen = $stmtCurrent->fetch(PDO::FETCH_ASSOC);
+
+        if (!$absen) {
+            Response::json(false, 404, "Data absensi tidak ditemukan untuk akun Anda pada kegiatan ini.");
+            return;
+        }
+        if (strcasecmp(trim((string)$absen['status_kehadiran']), 'Alpa') !== 0) {
+            Response::json(false, 403, "Konfirmasi hanya dapat dilakukan untuk absensi berstatus Alpa.");
+            return;
+        }
+
+        $uploadDir = __DIR__ . '/../../uploads/foto_absensi/';
+        if (!is_dir($uploadDir) && !mkdir($uploadDir, 0775, true) && !is_dir($uploadDir)) {
+            Response::json(false, 500, "Server error. Silahkan hubungi BKPSDM Kota Pariaman.");
+            return;
+        }
+
+        // Nama file acak penuh (tanpa data pegawai/kegiatan) untuk mengurangi
+        // kemungkinan tebakan/enumerasi URL unggahan.
+        $namaFileBaru = bin2hex(random_bytes(16)) . '.' . $ekstensi;
+        if (!move_uploaded_file($buktiDukung['tmp_name'], $uploadDir . $namaFileBaru)) {
+            Response::json(false, 500, "Server error. Silahkan hubungi BKPSDM Kota Pariaman.");
+            return;
+        }
+
+        $db->beginTransaction();
+        try {
+            // keterangan_verifikasi sengaja tidak diubah: kolom itu milik admin.
+            $sql = "UPDATE " . DB_TBL_PREFIX . "data_absensi
+                    SET status_kehadiran = :status_kehadiran,
+                        keterangan = :keterangan,
+                        nama_file_foto = :foto,
+                        status_verifikasi = :status_verifikasi
+                    WHERE kode_akses = :ka AND nip = :nip AND LOWER(TRIM(status_kehadiran)) = 'alpa'";
+            $stmt = $db->prepare($sql);
+            $stmt->execute([
+                ':status_kehadiran' => $statusKehadiran,
+                ':keterangan' => $keterangan,
+                ':foto' => $namaFileBaru,
+                ':status_verifikasi' => $statusVerifikasiBaru,
+                ':ka' => $kodeAkses,
+                ':nip' => $nip
+            ]);
+
+            if ($stmt->rowCount() === 0) {
+                $db->rollBack();
+                @unlink($uploadDir . $namaFileBaru);
+                Response::json(false, 409, "Absensi tidak dapat dikonfirmasi karena statusnya sudah berubah.");
+                return;
+            }
+
+            LogAbsensi::log(
+                $db,
+                $kodeAkses,
+                $nip,
+                $absen['nama_pegawai'] ?? '-',
+                'edit',
+                $nip,
+                $pegawaiData['nama'] ?? '-',
+                $_SERVER['REMOTE_ADDR'] ?? '',
+                [
+                    'kode_akses' => $kodeAkses,
+                    'nip' => $nip,
+                    'status_verifikasi' => $statusVerifikasiBaru,
+                    'status_kehadiran' => $statusKehadiran,
+                    'keterangan' => $keterangan,
+                    'sumber' => 'konfirmasi_ketidakhadiran_asn'
+                ]
+            );
+
+            $db->commit();
+        } catch (\Exception $e) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            @unlink($uploadDir . $namaFileBaru);
+            error_log("Gagal konfirmasi ketidakhadiran NIP {$nip}: " . $e->getMessage());
+            Response::json(false, 500, "Server error. Silahkan hubungi BKPSDM Kota Pariaman.");
+            return;
+        }
+
+        Response::json(true, 200, "Konfirmasi ketidakhadiran berhasil dikirim.", [
+            'kode_akses' => $kodeAkses,
+            'status_kehadiran' => $statusKehadiran,
+            'status_verifikasi' => $statusVerifikasiBaru,
+            'keterangan' => $keterangan,
+            'nama_file_foto' => $namaFileBaru
+        ]);
+    }
+
 }
