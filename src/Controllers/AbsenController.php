@@ -2219,6 +2219,35 @@ class AbsenController {
             return;
         }
 
+        // Validasi konten file (bukan hanya ekstensi): MIME hasil deteksi isi file
+        // harus cocok dengan ekstensi yang dikirim.
+        $mimeMap = [
+            'jpg' => ['image/jpeg'],
+            'jpeg' => ['image/jpeg'],
+            'png' => ['image/png'],
+            'pdf' => ['application/pdf']
+        ];
+        $mimeTerdeteksi = null;
+        if (function_exists('finfo_open')) {
+            $finfo = finfo_open(FILEINFO_MIME_TYPE);
+            if ($finfo) {
+                $mimeTerdeteksi = finfo_file($finfo, $buktiDukung['tmp_name']);
+                finfo_close($finfo);
+            }
+        }
+        if (!$mimeTerdeteksi || !in_array($mimeTerdeteksi, $mimeMap[$ekstensi], true)) {
+            Response::json(false, 422, "Tipe file tidak diizinkan. Hanya JPG, PNG, dan PDF yang diperbolehkan.");
+            return;
+        }
+        // Pastikan gambar benar-benar dapat dibaca sebagai gambar.
+        if ($mimeTerdeteksi !== 'application/pdf' && function_exists('getimagesize')) {
+            $dimensi = @getimagesize($buktiDukung['tmp_name']);
+            if ($dimensi === false) {
+                Response::json(false, 422, "Tipe file tidak diizinkan. Hanya JPG, PNG, dan PDF yang diperbolehkan.");
+                return;
+            }
+        }
+
         $db = Database::getConnection();
 
         $stmtCurrent = $db->prepare("SELECT nip, nama_pegawai, status_kehadiran
@@ -2242,7 +2271,9 @@ class AbsenController {
             return;
         }
 
-        $namaFileBaru = 'konfirmasi_' . $kodeAkses . '_' . $nip . '_' . time() . '_' . bin2hex(random_bytes(4)) . '.' . $ekstensi;
+        // Nama file acak penuh (tanpa data pegawai/kegiatan) untuk mengurangi
+        // kemungkinan tebakan/enumerasi URL unggahan.
+        $namaFileBaru = bin2hex(random_bytes(16)) . '.' . $ekstensi;
         if (!move_uploaded_file($buktiDukung['tmp_name'], $uploadDir . $namaFileBaru)) {
             Response::json(false, 500, "Server error. Silahkan hubungi BKPSDM Kota Pariaman.");
             return;

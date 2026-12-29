@@ -2,7 +2,7 @@
 
 const ORIGIN_SERVER_URL = "https://lila.pariamankota.go.id/bais-pariaman";
 const API_BASE_URL = `${ORIGIN_SERVER_URL}/api`;
-const APP_VERSION = 'v6.2.70'; // <-- EDIT VERSI APLIKASI SECARA MANUAL DI SINI
+const APP_VERSION = 'v6.2.72'; // <-- EDIT VERSI APLIKASI SECARA MANUAL DI SINI
 
 /**
  * =================================================================
@@ -956,6 +956,19 @@ function warnaStatusKehadiran(status) {
     return 'bg-gray-50 text-gray-700 border-gray-200';
 }
 
+/**
+ * Warna pill untuk status verifikasi agar mudah dikenali.
+ */
+function warnaStatusVerifikasi(status) {
+    const s = String(status || '').toLowerCase();
+    if (s === '' || s.includes('alpa')) return 'bg-gray-100 text-gray-700 border-gray-300';
+    if (s.includes('menunggu')) return 'bg-amber-50 text-amber-700 border-amber-200';
+    if (s.includes('ditolak')) return 'bg-red-50 text-red-700 border-red-200';
+    if (s.includes('sistem')) return 'bg-blue-50 text-blue-700 border-blue-200';
+    if (s.includes('admin')) return 'bg-green-50 text-green-700 border-green-200';
+    return 'bg-gray-50 text-gray-700 border-gray-200';
+}
+
 function htmlKartuRiwayat(item, lengkap = false) {
     const judul = item.judul || item.kategori || 'Kegiatan';
     const status = item.status_kehadiran || 'Alpa';
@@ -1000,7 +1013,7 @@ function htmlKartuRiwayat(item, lengkap = false) {
                 ${item.kode_akses ? `<div class="flex items-start gap-2"><i class="bi bi-upc text-red-700 mt-0.5"></i><span>Kode: ${escapeHtml(item.kode_akses)}</span></div>` : ''}
                 <div class="flex items-start gap-2">
                     <i class="bi bi-patch-check text-red-700 mt-0.5"></i>
-                    <span>Verifikasi: ${escapeHtml(item.status_verifikasi || '-')}</span>
+                    <span class="font-bold px-2 py-0.5 rounded-md border ${warnaStatusVerifikasi(item.status_verifikasi)}">${escapeHtml(item.status_verifikasi || 'ALPA')}</span>
                 </div>
                 ${item.lokasi ? `<div class="flex items-start gap-2"><i class="bi bi-geo-alt text-red-700 mt-0.5"></i><span class="break-words">${escapeHtml(item.lokasi)}</span></div>` : ''}
                 ${keterangan ? `<div class="flex items-start gap-2"><i class="bi bi-chat-left-text text-red-700 mt-0.5"></i><span class="break-words">${escapeHtml(keterangan)}</span></div>` : ''}
@@ -1150,6 +1163,14 @@ function tutupModalKonfirmasiKetidakhadiran() {
     modal.classList.add('hidden');
     modal.dataset.kodeAkses = '';
 }
+
+// Klik area gelap di luar kotak modal menutup modal.
+document.addEventListener('click', function (event) {
+    const modal = document.getElementById('modalKonfirmasiKetidakhadiran');
+    if (modal && event.target === modal) {
+        tutupModalKonfirmasiKetidakhadiran();
+    }
+});
 
 async function kirimKonfirmasiKetidakhadiran(event) {
     if (event) event.preventDefault();

@@ -1219,11 +1219,18 @@
                             class="w-full text-xs text-gray-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-red-50 file:text-red-700 border border-gray-300 rounded-xl p-2">
                         <p class="text-[11px] text-gray-500 mt-1.5">Wajib. Gambar atau PDF, maksimal 1 MB.</p>
                     </div>
-                    <button type="submit" id="konfirmasiSubmitBtn"
-                        class="w-full bg-red-700 hover:bg-red-800 active:scale-95 transition text-white font-bold py-3 rounded-xl shadow-sm flex items-center justify-center gap-2">
-                        <i class="bi bi-send"></i>
-                        <span>KIRIM KONFIRMASI</span>
-                    </button>
+                    <div class="flex gap-2">
+                        <button type="button" onclick="tutupModalKonfirmasiKetidakhadiran()"
+                            class="w-1/3 bg-gray-100 hover:bg-gray-200 active:scale-95 transition text-gray-700 font-bold py-3 rounded-xl border border-gray-200 flex items-center justify-center gap-2">
+                            <i class="bi bi-x-circle"></i>
+                            <span>Batal</span>
+                        </button>
+                        <button type="submit" id="konfirmasiSubmitBtn"
+                            class="flex-1 bg-red-700 hover:bg-red-800 active:scale-95 transition text-white font-bold py-3 rounded-xl shadow-sm flex items-center justify-center gap-2">
+                            <i class="bi bi-send"></i>
+                            <span>KIRIM KONFIRMASI</span>
+                        </button>
+                    </div>
                 </form>
             </div>
         </div>
