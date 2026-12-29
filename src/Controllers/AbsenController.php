@@ -18,6 +18,54 @@ use Firebase\JWT\Key;
 
 class AbsenController {
 
+    /**
+     * Path absolut direktori bukti dukung/absensi.
+     * Jangan memakai path relatif: nilainya bergantung pada CWD proses PHP,
+     * sehingga berkas bisa tersimpan di lokasi berbeda dari yang dibaca ulang.
+     */
+    private const UPLOAD_DIR_ABSENSI = __DIR__ . '/../../uploads/foto_absensi/';
+
+    /**
+     * Mendeteksi ekstensi dari ISI berkas (bukan dari nama atau Content-Type kiriman klien).
+     * Mengembalikan 'jpg' | 'png' | 'pdf' | null bila bukan ketiganya.
+     */
+    private function deteksiEkstensiBerkas($tmpPath): ?string {
+        if (!is_file($tmpPath)) {
+            return null;
+        }
+        $mime = null;
+        if (function_exists('finfo_open')) {
+            $finfo = finfo_open(FILEINFO_MIME_TYPE);
+            if ($finfo) {
+                $mime = finfo_file($finfo, $tmpPath);
+                finfo_close($finfo);
+            }
+        }
+        if ($mime === 'image/jpeg') {
+            return 'jpg';
+        }
+        if ($mime === 'image/png') {
+            return 'png';
+        }
+        if ($mime === 'application/pdf') {
+            return 'pdf';
+        }
+        return null;
+    }
+
+    /**
+     * Validasi akhir: gambar harus benar-benar dapat dibaca sebagai gambar.
+     */
+    private function berkasGambarValid($tmpPath, string $ext): bool {
+        if ($ext === 'pdf') {
+            return true;
+        }
+        if (!function_exists('getimagesize')) {
+            return true;
+        }
+        return @getimagesize($tmpPath) !== false;
+    }
+
     private function haversineDistance($lat1, $lon1, $lat2, $lon2) {
         $earthRadius = 6371000;
         $dLat = deg2rad($lat2 - $lat1);
@@ -32,7 +80,7 @@ class AbsenController {
      */
     private function processAbsenRecord($db, $config, array $payload, $fotoFile = null, $isWorker = false, $callerPegawaiData = null) {
         $secretKey = $config['jwt_secret'];
-        $uploadDir = '../uploads/foto_absensi/';
+        $uploadDir = self::UPLOAD_DIR_ABSENSI;
 
         $kodeAkses = $payload['kode_akses'] ?? null;
         $lat = (isset($payload['lat']) && $payload['lat'] !== '') ? $payload['lat'] : null;
@@ -96,10 +144,18 @@ class AbsenController {
         $jabatan = $pegawaiData['jabatan'] ?? $payload['jabatan'] ?? null;
 
         // Role Check
-        $is_admin_cepat_fallback = ($statusVerifikasiInput === 'Terverifikasi Oleh Admin');
-        $userRoles = isset($pegawaiData['role']) ? (array) $pegawaiData['role'] : (isset($payload['role']) ? (array)$payload['role'] : ['asn']);
+        // Role HANYA diambil dari hasil decode JWT. Nilai role dari payload diabaikan
+        // agar pengirim tidak dapat menaikkan haknya sendiri.
+        $userRoles = isset($pegawaiData['role']) ? (array) $pegawaiData['role'] : ['asn'];
         $userRoles = array_map('strtolower', array_map('trim', $userRoles));
-        $isAdminOrSuperAdmin = in_array('admin', $userRoles) || in_array('super admin', $userRoles) || $is_admin_cepat_fallback;
+        $hasAdminRole = in_array('admin', $userRoles, true) || in_array('super admin', $userRoles, true);
+
+        // Jalur "Absensi Cepat oleh Admin" dari Worker sah karena Worker sudah
+        // memverifikasi role admin sebelum menaruh pesan di antrian, dan kanal ini
+        // diautentikasi dengan X-Worker-Secret. Untuk request langsung dari PWA,
+        // penanda pada body TIDAK dianggap bukti: role hanya dari JWT.
+        $isAdminCepatViaWorker = $isWorker && ($statusVerifikasiInput === 'Terverifikasi Oleh Admin');
+        $isAdminOrSuperAdmin = $hasAdminRole || $isAdminCepatViaWorker;
 
         // Validasi dasar
         if (empty($kodeAkses)) {
@@ -265,25 +321,39 @@ class AbsenController {
             }
             $cleanBase64 = preg_replace('#^data:(image|application)/\w+;base64,#i', '', $base64Foto);
             $binaryData = base64_decode($cleanBase64);
-            $timestamp = time();
-            $randomStr = bin2hex(random_bytes(4));
-            $ext = (strpos($base64Foto, 'application/pdf') !== false) ? 'pdf' : 'jpg';
-            $newFileName = $nip . '_' . $kodeAkses . '_' . $timestamp . '_' . $randomStr . '.' . $ext;
-            $uploadPath = $uploadDir . $newFileName;
+            if ($binaryData === false) {
+                throw new \Exception("Foto / bukti dukung tidak valid. Hanya gambar atau PDF yang diperbolehkan.", 422);
+            }
 
-            if ($binaryData === false || file_put_contents($uploadPath, $binaryData) === false) {
+            // Tulis ke berkas sementara, lalu deteksi tipe dari ISINYA.
+            $tmpPath = tempnam(sys_get_temp_dir(), 'absen_');
+            if ($tmpPath === false || file_put_contents($tmpPath, $binaryData) === false) {
+                throw new \Exception("Server error. Gagal menyimpan foto Base64.", 500);
+            }
+            $ext = $this->deteksiEkstensiBerkas($tmpPath);
+            if ($ext === null || !$this->berkasGambarValid($tmpPath, $ext)) {
+                @unlink($tmpPath);
+                throw new \Exception("Foto / bukti dukung tidak valid. Hanya gambar atau PDF yang diperbolehkan.", 422);
+            }
+
+            $newFileName = bin2hex(random_bytes(16)) . '.' . $ext;
+            $uploadPath = $uploadDir . $newFileName;
+            if (!@rename($tmpPath, $uploadPath)) {
+                @unlink($tmpPath);
                 throw new \Exception("Server error. Gagal menyimpan foto Base64.", 500);
             }
         } elseif ($has_file_foto) {
             if (!is_dir($uploadDir) && !mkdir($uploadDir, 0775, true) && !is_dir($uploadDir)) {
                 throw new \Exception("Server error. Gagal membuat direktori upload.", 500);
             }
-            $ext = ($fotoFile['type'] === 'application/pdf') ? 'pdf' : 'jpg';
-            $timestamp = time();
-            $randomStr = bin2hex(random_bytes(4));
-            $newFileName = $nip . '_' . $kodeAkses . '_' . $timestamp . '_' . $randomStr . '.' . $ext;
-            $uploadPath = $uploadDir . $newFileName;
+            // Deteksi tipe dari ISI berkas unggahan, bukan dari Content-Type kiriman klien.
+            $ext = $this->deteksiEkstensiBerkas($fotoFile['tmp_name']);
+            if ($ext === null || !$this->berkasGambarValid($fotoFile['tmp_name'], $ext)) {
+                throw new \Exception("Foto / bukti dukung tidak valid. Hanya gambar atau PDF yang diperbolehkan.", 422);
+            }
 
+            $newFileName = bin2hex(random_bytes(16)) . '.' . $ext;
+            $uploadPath = $uploadDir . $newFileName;
             if (!move_uploaded_file($fotoFile['tmp_name'], $uploadPath)) {
                 throw new \Exception("Server error. Gagal memindahkan uploaded file.", 500);
             }
@@ -407,7 +477,7 @@ class AbsenController {
             }
 
             $db = Database::getConnection();
-            $uploadDir = '../uploads/foto_absensi/';
+            $uploadDir = self::UPLOAD_DIR_ABSENSI;
             if (!is_dir($uploadDir) && !mkdir($uploadDir, 0775, true) && !is_dir($uploadDir)) {
                 Response::json(false, 500, "Server Error: Gagal membuat direktori upload.");
                 return;
@@ -1177,7 +1247,7 @@ class AbsenController {
                 }
 
                 // Simpan file
-                $uploadDir = '../uploads/foto_absensi/';
+                $uploadDir = self::UPLOAD_DIR_ABSENSI;
                 if (!is_dir($uploadDir)) {
                     mkdir($uploadDir, 0755, true);
                 }
@@ -1374,7 +1444,7 @@ class AbsenController {
             }
 
             // Simpan file
-            $uploadDir = '../uploads/foto_absensi/';
+            $uploadDir = self::UPLOAD_DIR_ABSENSI;
             if (!is_dir($uploadDir)) {
                 mkdir($uploadDir, 0755, true);
             }
@@ -1756,7 +1826,7 @@ class AbsenController {
                 return;
             }
             
-            $uploadDir = '../uploads/foto_absensi/';
+            $uploadDir = self::UPLOAD_DIR_ABSENSI;
             if (!is_dir($uploadDir)) {
                 mkdir($uploadDir, 0755, true);
             }
