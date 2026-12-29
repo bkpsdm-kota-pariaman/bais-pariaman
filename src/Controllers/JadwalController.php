@@ -275,7 +275,8 @@ class JadwalController {
 
         } catch (\Exception $e) {
             $db->rollBack();
-            Response::json(false, 500, "Gagal membuat jadwal: " . $e->getMessage());
+            error_log("[Jadwal] createJadwal gagal: " . $e->getMessage());
+            Response::json(false, 500, "Server error. Silahkan hubungi BKPSDM Kota Pariaman.");
         }
     }
 
@@ -378,7 +379,8 @@ class JadwalController {
 
         } catch (\Exception $e) {
             $db->rollBack();
-            Response::json(false, 500, "Gagal memperbarui jadwal: " . $e->getMessage());
+            error_log("[Jadwal] updateJadwal gagal: " . $e->getMessage());
+            Response::json(false, 500, "Server error. Silahkan hubungi BKPSDM Kota Pariaman.");
         }
     }
 
@@ -428,7 +430,8 @@ class JadwalController {
 
         } catch (\Exception $e) {
             $db->rollBack();
-            Response::json(false, 500, "Gagal menghapus jadwal: " . $e->getMessage());
+            error_log("[Jadwal] deleteJadwal gagal: " . $e->getMessage());
+            Response::json(false, 500, "Server error. Silahkan hubungi BKPSDM Kota Pariaman.");
         }
     }
 
@@ -471,7 +474,8 @@ class JadwalController {
                 Response::json(true, 200, "Cache berhasil disinkronkan dengan Cloudflare KV.");
             } catch (\Exception $e) {
                 // This is an edge case where the sync worked but the DB update failed.
-                Response::json(false, 500, "Sinkronisasi berhasil, tetapi gagal mengupdate status di database: " . $e->getMessage());
+                error_log("[Jadwal] syncKvCache gagal update status: " . $e->getMessage());
+                Response::json(false, 500, "Sinkronisasi berhasil, tetapi status cache gagal diperbarui. Server error. Silahkan hubungi BKPSDM Kota Pariaman.");
             }
         } else {
             Response::json(false, 503, "Gagal menyinkronkan cache. Cloudflare KV mungkin sedang sibuk atau tidak dapat dijangkau. Coba lagi nanti.");

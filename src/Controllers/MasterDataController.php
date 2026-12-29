@@ -357,7 +357,8 @@ class MasterDataController {
                 Response::json(true, 200, "Cache berhasil disinkronkan dengan Cloudflare KV.");
             } catch (\Exception $e) {
                 // This is an edge case where the sync worked but the DB update failed.
-                Response::json(false, 500, "Sinkronisasi berhasil, tetapi gagal mengupdate status di database: " . $e->getMessage());
+                error_log("[Pegawai] syncPegawaiKvCache gagal update status: " . $e->getMessage());
+                Response::json(false, 500, "Sinkronisasi berhasil, tetapi status cache gagal diperbarui. Server error. Silahkan hubungi BKPSDM Kota Pariaman.");
             }
         } else {
             Response::json(false, 503, "Gagal menyinkronkan cache. Cloudflare KV mungkin sedang sibuk atau tidak dapat dijangkau. Coba lagi nanti.");
@@ -622,11 +623,14 @@ class MasterDataController {
         $config = require APP_PATH . '/config/config.php';
         $secretKey = $config['jwt_secret'];
         $issuedAt = time();
-        $expirationTime = $issuedAt + (3600 * 24 * 30); 
+        // Selaras token ASN: 7 hari + penanda unik untuk pencabutan.
+        $expirationTime = $issuedAt + (3600 * 24 * 7);
+        $jtiToken = bin2hex(random_bytes(16));
         
         $payload = [
             'iat' => $issuedAt,
             'exp' => $expirationTime,
+            'jti' => $jtiToken,
             'iss' => 'bais-pariaman-apps',
             'data' => [
                 'nip' => $pegawai['nip'],
@@ -676,11 +680,14 @@ class MasterDataController {
             $config = require APP_PATH . '/config/config.php';
             $secretKey = $config['jwt_secret'];
             $issuedAt = time();
-            $expirationTime = $issuedAt + (3600 * 24 * 30); 
+            // Selaras token ASN: 7 hari + penanda unik untuk pencabutan.
+            $expirationTime = $issuedAt + (3600 * 24 * 7);
+            $jtiToken = bin2hex(random_bytes(16));
 
             $payload = [
                 'iat' => $issuedAt,
                 'exp' => $expirationTime,
+                'jti' => $jtiToken,
                 'iss' => 'bais-pariaman-apps',
                 'data' => [
                     'nip' => $pegawai['nip'],
@@ -809,11 +816,14 @@ class MasterDataController {
         $config = require APP_PATH . '/config/config.php';
         $secretKey = $config['jwt_secret'];
         $issuedAt = time();
-        $expirationTime = $issuedAt + (3600 * 24 * 30);
+        // Selaras token ASN: 7 hari + penanda unik untuk pencabutan.
+        $expirationTime = $issuedAt + (3600 * 24 * 7);
+        $jtiToken = bin2hex(random_bytes(16));
 
         $payloadForToken = [
             'iat' => $issuedAt,
             'exp' => $expirationTime,
+            'jti' => $jtiToken,
             'iss' => 'bais-pariaman-apps',
             'data' => [
                 'nip' => $payloadForKv['nip'],

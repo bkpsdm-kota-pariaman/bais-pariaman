@@ -584,7 +584,14 @@ class AbsenController {
             if (!in_array($code, [400, 401, 403, 404, 422, 500])) {
                 $code = 422;
             }
-            Response::json(false, $code, $e->getMessage());
+            // Pesan validasi bisnis (4xx) memang untuk pengguna. Pesan 5xx tidak:
+            // detail internal hanya masuk log server.
+            if ($code >= 500) {
+                LogHelper::write('error', "submit absensi gagal: " . $e->getMessage());
+                Response::json(false, 500, "Server error. Silahkan hubungi BKPSDM Kota Pariaman.");
+            } else {
+                Response::json(false, $code, $e->getMessage());
+            }
         }
     }
 
@@ -1424,7 +1431,8 @@ class AbsenController {
             if ($db->inTransaction()) {
                 $db->rollBack();
             }
-            Response::json(false, 500, "Gagal memverifikasi absensi: " . $e->getMessage());
+            LogHelper::write('error', "verifikasiAbsen gagal: " . $e->getMessage());
+            Response::json(false, 500, "Server error. Silahkan hubungi BKPSDM Kota Pariaman.");
         }
     }
 
@@ -1594,7 +1602,8 @@ class AbsenController {
             if ($db->inTransaction()) {
                 $db->rollBack();
             }
-            Response::json(false, 500, "Gagal menghapus data absensi: " . $e->getMessage());
+            LogHelper::write('error', "deleteAbsensiEntry gagal: " . $e->getMessage());
+            Response::json(false, 500, "Server error. Silahkan hubungi BKPSDM Kota Pariaman.");
         }
     }
 
@@ -1790,13 +1799,15 @@ class AbsenController {
             if ($pdoEx->getCode() == 23000) {
                 Response::json(false, 409, "Pegawai ini sudah ada dalam daftar absensi kegiatan ini.");
             } else {
-                Response::json(false, 500, "Gagal menambahkan peserta: " . $pdoEx->getMessage());
+                LogHelper::write('error', "addAbsensiEntry PDO gagal: " . $pdoEx->getMessage());
+                Response::json(false, 500, "Server error. Silahkan hubungi BKPSDM Kota Pariaman.");
             }
         } catch (\Exception $e) {
             if ($db->inTransaction()) {
                 $db->rollBack();
             }
-            Response::json(false, 500, "Gagal menambahkan peserta: " . $e->getMessage());
+            LogHelper::write('error', "addAbsensiEntry gagal: " . $e->getMessage());
+            Response::json(false, 500, "Server error. Silahkan hubungi BKPSDM Kota Pariaman.");
         }
     }
 
@@ -1960,7 +1971,8 @@ class AbsenController {
 
         } catch (\Exception $e) {
             $db->rollBack();
-            Response::json(false, 500, "Terjadi kesalahan server saat proses bulk insert/update: " . $e->getMessage());
+            LogHelper::write('error', "addAbsensiEntryBulk gagal: " . $e->getMessage());
+            Response::json(false, 500, "Server error. Silahkan hubungi BKPSDM Kota Pariaman.");
         }
     }
 
@@ -2048,7 +2060,8 @@ class AbsenController {
             if ($db->inTransaction()) {
                 $db->rollBack();
             }
-            Response::json(false, 500, "Gagal menghapus bulk data absensi: " . $e->getMessage());
+            LogHelper::write('error', "deleteAbsensiEntryBulk gagal: " . $e->getMessage());
+            Response::json(false, 500, "Server error. Silahkan hubungi BKPSDM Kota Pariaman.");
         }
     }
 
@@ -2151,7 +2164,8 @@ class AbsenController {
             Response::json(true, 200, "$berhasil data berhasil diimport/diupdate.");
         } catch (\Exception $e) {
             $db->rollBack();
-            Response::json(false, 500, "Terjadi kesalahan saat import: " . $e->getMessage());
+            LogHelper::write('error', "importCsv gagal: " . $e->getMessage());
+            Response::json(false, 500, "Server error. Silahkan hubungi BKPSDM Kota Pariaman.");
         }
     }
 

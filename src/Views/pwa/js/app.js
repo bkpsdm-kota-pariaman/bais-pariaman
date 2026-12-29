@@ -2,7 +2,7 @@
 
 const ORIGIN_SERVER_URL = "https://lila.pariamankota.go.id/bais-pariaman";
 const API_BASE_URL = `${ORIGIN_SERVER_URL}/api`;
-const APP_VERSION = 'v6.2.73'; // <-- EDIT VERSI APLIKASI SECARA MANUAL DI SINI
+const APP_VERSION = 'v6.2.74'; // <-- EDIT VERSI APLIKASI SECARA MANUAL DI SINI
 
 /**
  * =================================================================
@@ -746,6 +746,21 @@ function escapeHtml(unsafe) {
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;")
         .replace(/'/g, "&#039;");
+}
+
+/**
+ * Menampilkan status lokasi tanpa menyisipkan teks pihak ketiga sebagai HTML.
+ * `alamat` berasal dari layanan reverse geocoding, jadi diperlakukan sebagai teks.
+ */
+function tampilkanStatusLokasi(el, judul, alamat) {
+    if (!el) return;
+    el.textContent = '';
+    el.appendChild(document.createTextNode(judul));
+    el.appendChild(document.createElement('br'));
+    const small = document.createElement('small');
+    small.className = 'font-normal';
+    small.textContent = alamat;
+    el.appendChild(small);
 }
 
 /**
@@ -2516,7 +2531,7 @@ async function cekLokasiOtomatis() {
 
             if (jarak > radius) {
                 stGeo.className = "bg-red-50 text-red-700 py-2 px-4 rounded-lg text-xs font-bold border border-red-200";
-                stGeo.innerHTML = `Luar Batas (${Math.round(jarak)}m). <br><small class="font-normal">${alamat}</small>`;
+                tampilkanStatusLokasi(stGeo, `Luar Batas (${Math.round(jarak)}m).`, alamat);
                 isLuarRadius = true;
                 if (currentJadwal.is_strict_location == 1) {
                     Swal.fire({
@@ -2528,12 +2543,12 @@ async function cekLokasiOtomatis() {
                 }
             } else {
                 stGeo.className = "bg-green-50 text-green-700 py-2 px-4 rounded-lg text-xs font-bold border border-green-200";
-                stGeo.innerHTML = `Lokasi Sesuai (${Math.round(jarak)}m). <br><small class="font-normal">${alamat}</small>`;
+                tampilkanStatusLokasi(stGeo, `Lokasi Sesuai (${Math.round(jarak)}m).`, alamat);
                 isLuarRadius = false;
             }
         } else {
             stGeo.className = "bg-green-50 text-green-700 py-2 px-4 rounded-lg text-xs font-bold border border-green-200";
-            stGeo.innerHTML = `Bebas Lokasi. <br><small class="font-normal">${alamat}</small>`;
+            tampilkanStatusLokasi(stGeo, 'Bebas Lokasi.', alamat);
             isLuarRadius = false;
         }
 

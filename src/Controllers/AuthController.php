@@ -77,8 +77,12 @@ class AuthController {
         $secretKey = $config['jwt_secret'];
         
         $issuedAt = time();
-        // Token berlaku selama 1 bulan (3600 detik * 24 jam * 30 hari)
-        $expirationTime = $issuedAt + (3600 * 24 * 30); 
+        // Token ASN berlaku 7 hari. Lebih pendek dari sebelumnya (30 hari) agar
+        // token yang bocor tidak dapat dipakai terlalu lama; frontend memperbarui
+        // token otomatis sebelum masa berlakunya habis.
+        $expirationTime = $issuedAt + (3600 * 24 * 7);
+        // Penanda unik token, dicatat agar token tertentu dapat dicabut.
+        $jtiToken = bin2hex(random_bytes(16)); 
         
         // Tentukan role berdasarkan kolom comma-separated
         $rolesStr = isset($pegawai['role']) ? trim($pegawai['role']) : '';
@@ -88,6 +92,7 @@ class AuthController {
         $payload = [
             'iat' => $issuedAt,
             'exp' => $expirationTime,
+            'jti' => $jtiToken,
             'iss' => 'bais-pariaman-apps',
             'data' => [
                 'nip' => $pegawai['nip'],
@@ -172,7 +177,8 @@ class AuthController {
             $updateStmt->execute([':last_login' => $now->format('Y-m-d H:i:s'), ':nip' => $nip]);
             Response::json(true, 200, "Last login berhasil diperbarui.");
         } catch (\Exception $e) {
-            Response::json(false, 500, "Gagal memperbarui last_login: " . $e->getMessage());
+            error_log("updateLastLogin gagal: " . $e->getMessage());
+            Response::json(false, 500, "Server error. Silahkan hubungi BKPSDM Kota Pariaman.");
         }
     }
 
