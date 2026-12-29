@@ -20,15 +20,6 @@ if (ENVIRONMENT === 'production') {
 // ==============================================================================
 // 2. KONFIGURASI CORS & HEADER
 // ==============================================================================
-header('Access-Control-Allow-Origin: *');
-header('Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS');
-header('Access-Control-Allow-Headers: Content-Type, Authorization');
-
-if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
-    http_response_code(200);
-    exit;
-}
-
 // Setel zona waktu default untuk semua fungsi tanggal/waktu di PHP
 date_default_timezone_set('Asia/Jakarta');
 
@@ -47,6 +38,16 @@ if (!file_exists($autoloadPath)) {
 require $autoloadPath;
 
 use App\Helpers\Response;
+use App\Helpers\Cors;
+
+// CORS hanya untuk origin yang terdaftar (lihat App\Helpers\Cors).
+Cors::kirimHeader();
+
+if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
+    http_response_code(204);
+    exit;
+}
+
 use FastRoute\Dispatcher;
 
 

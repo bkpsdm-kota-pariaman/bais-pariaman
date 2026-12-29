@@ -5,6 +5,7 @@ namespace App\Controllers;
 
 use App\Helpers\Response;
 use App\Helpers\Database;
+use App\Helpers\RateLimiter;
 use App\Helpers\AuthHelper;
 use Firebase\JWT\JWT;
 use PDO;
@@ -22,6 +23,14 @@ class AuthController {
 
         if ($nip === '' || $nik === '') {
             Response::json(false, 400, "NIP dan NIK salah", null);
+        }
+
+        // Batasi percobaan login untuk memperlambat brute force NIP/NIK.
+        $kunciBatas = RateLimiter::key(['asn', $nip, $_SERVER['REMOTE_ADDR'] ?? '-']);
+        $statusBatas = RateLimiter::status($kunciBatas);
+        if ($statusBatas['diblokir']) {
+            $menit = (int)ceil($statusBatas['sisa_detik'] / 60);
+            Response::json(false, 429, "Terlalu banyak percobaan login. Silakan coba lagi dalam {$menit} menit.", null);
         }
 
         // 2. Hubungkan ke Database dan Cari Pegawai
@@ -53,8 +62,16 @@ class AuthController {
         }
 
         if (!$pegawai || !$isPasswordMatch) {
+            $setelah = RateLimiter::catatGagal($kunciBatas);
+            if ($setelah['diblokir']) {
+                $menit = (int)ceil($setelah['sisa_detik'] / 60);
+                Response::json(false, 429, "Terlalu banyak percobaan login. Silakan coba lagi dalam {$menit} menit.", null);
+            }
             Response::json(false, 401, "NIP tidak ditemukan atau Password salah", null);
         }
+
+        // Login berhasil: bersihkan penghitung percobaan.
+        RateLimiter::reset($kunciBatas);
 
         // Jika login berhasil, perbarui waktu login terakhir
         try {
@@ -198,6 +215,14 @@ class AuthController {
             Response::json(false, 401, "Username dan Password salah.", null);
         }
 
+        // Batasi percobaan login admin dengan aturan yang lebih ketat.
+        $kunciBatasAdmin = RateLimiter::key(['admin', $username, $_SERVER['REMOTE_ADDR'] ?? '-']);
+        $statusBatasAdmin = RateLimiter::status($kunciBatasAdmin);
+        if ($statusBatasAdmin['diblokir']) {
+            $menit = (int)ceil($statusBatasAdmin['sisa_detik'] / 60);
+            Response::json(false, 429, "Terlalu banyak percobaan login. Silakan coba lagi dalam {$menit} menit.", null);
+        }
+
         // 2. Hubungkan ke Database dan Cari Pegawai
         $db = Database::getConnection();
         
@@ -222,8 +247,16 @@ class AuthController {
         }
 
         if (!$admin || !$isPasswordMatch) {
+            $setelahAdmin = RateLimiter::catatGagal($kunciBatasAdmin);
+            if ($setelahAdmin['diblokir']) {
+                $menit = (int)ceil($setelahAdmin['sisa_detik'] / 60);
+                Response::json(false, 429, "Terlalu banyak percobaan login. Silakan coba lagi dalam {$menit} menit.", null);
+            }
             Response::json(false, 401, "Username atau Password salah.", null);
         }
+
+        // Login berhasil: bersihkan penghitung percobaan.
+        RateLimiter::reset($kunciBatasAdmin);
 
         // Cek Role
         $rolesStr = isset($admin['role']) ? trim($admin['role']) : '';

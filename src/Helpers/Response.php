@@ -16,11 +16,8 @@ class Response {
         $actualHttpStatus = ($httpStatus >= 500 || $code >= 500) ? 500 : 200;
         http_response_code($actualHttpStatus);
         
-        // Set Header
+        // Set Header. CORS hanya dikirim untuk origin terdaftar (lihat Cors.php).
         header('Content-Type: application/json; charset=utf-8');
-        header('Access-Control-Allow-Origin: *'); // Sesuaikan CORS jika perlu
-        header('Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS');
-        header('Access-Control-Allow-Headers: Content-Type, Authorization');
 
         // Bentuk Payload Kaku
         $payload = [
