@@ -1118,8 +1118,16 @@ class AbsenController {
             return;
         }
 
-        $startDate = trim($_GET['start_date'] ?? '');
-        $endDate = trim($_GET['end_date'] ?? '');
+        // Parameter query bisa dikirim sebagai array (?start_date[]=x).
+        // Tolak bentuk itu alih-alih memaksakan cast ke string.
+        foreach (['start_date', 'end_date'] as $paramTanggal) {
+            if (isset($_GET[$paramTanggal]) && !is_string($_GET[$paramTanggal])) {
+                Response::json(false, 422, "Format tanggal tidak valid.");
+                return;
+            }
+        }
+        $startDate = trim((string)($_GET['start_date'] ?? ''));
+        $endDate = trim((string)($_GET['end_date'] ?? ''));
         $page = isset($_GET['page']) ? max(1, (int)$_GET['page']) : 1;
         $limit = isset($_GET['limit']) ? min(100, max(1, (int)$_GET['limit'])) : 10;
         $offset = ($page - 1) * $limit;
@@ -2146,13 +2154,20 @@ class AbsenController {
         }
 
         // 2. Filter opsional
-        $kodeAkses = trim($_GET['kode_akses'] ?? '');
-        $searchPegawai = trim($_GET['search_pegawai'] ?? '');
-        $jenisAksi = trim($_GET['jenis_aksi'] ?? '');
-        $searchPelaku = trim($_GET['search_pelaku'] ?? '');
-        $tanggal = trim($_GET['tanggal'] ?? '');
-        $tanggalMulai = trim($_GET['tanggal_mulai'] ?? '');
-        $tanggalSelesai = trim($_GET['tanggal_selesai'] ?? '');
+        $filterKeys = ['kode_akses', 'search_pegawai', 'jenis_aksi', 'search_pelaku', 'tanggal', 'tanggal_mulai', 'tanggal_selesai'];
+        foreach ($filterKeys as $filterKey) {
+            if (isset($_GET[$filterKey]) && !is_string($_GET[$filterKey])) {
+                Response::json(false, 422, "Parameter filter tidak valid.");
+                return;
+            }
+        }
+        $kodeAkses = trim((string)($_GET['kode_akses'] ?? ''));
+        $searchPegawai = trim((string)($_GET['search_pegawai'] ?? ''));
+        $jenisAksi = trim((string)($_GET['jenis_aksi'] ?? ''));
+        $searchPelaku = trim((string)($_GET['search_pelaku'] ?? ''));
+        $tanggal = trim((string)($_GET['tanggal'] ?? ''));
+        $tanggalMulai = trim((string)($_GET['tanggal_mulai'] ?? ''));
+        $tanggalSelesai = trim((string)($_GET['tanggal_selesai'] ?? ''));
 
         // 3. Pagination parameter
         $page = isset($_GET['page']) ? max(1, (int)$_GET['page']) : 1;

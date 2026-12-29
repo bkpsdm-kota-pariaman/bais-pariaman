@@ -4,14 +4,17 @@
 // ==============================================================================
 // 1. SAKLAR ENVIRONMENT ('development' atau 'production')
 // ==============================================================================
-define('ENVIRONMENT', 'development'); // Ubah ke 'production' jika sudah rilis
+// APP_ENV diisi lewat environment server (mis. SetEnv APP_ENV development pada
+// Apache, atau fastcgi_param pada Nginx). Default production agar detail error
+// tidak pernah bocor ke klien bila konfigurasi server lupa diisi.
+$appEnv = getenv('APP_ENV');
+define('ENVIRONMENT', ($appEnv === 'development') ? 'development' : 'production');
 
-if (ENVIRONMENT === 'development') {
-    error_reporting(E_ALL);
-    ini_set('display_errors', '1');
-} else {
-    error_reporting(0);
-    ini_set('display_errors', '0');
+error_reporting(E_ALL);          // selalu catat ke log
+ini_set('log_errors', '1');
+ini_set('display_errors', ENVIRONMENT === 'development' ? '1' : '0');
+if (ENVIRONMENT === 'production') {
+    ini_set('display_startup_errors', '0');
 }
 
 // ==============================================================================

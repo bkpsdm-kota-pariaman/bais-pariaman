@@ -25,10 +25,17 @@ class MasterDataController {
         AdminAuthHelper::validate();
         $db = Database::getConnection();
         
-        $opd = $_GET['opd'] ?? '';
-        $installStatus = $_GET['install'] ?? 'semua';
-        $syncStatus = $_GET['sync'] ?? 'semua'; // Filter baru untuk status sinkronisasi KV
-        $search = isset($_GET['search']) ? (string)$_GET['search'] : '';
+        // Parameter filter harus string; bentuk array (?opd[]=x) ditolak eksplisit.
+        foreach (['opd', 'install', 'sync', 'search'] as $filterKey) {
+            if (isset($_GET[$filterKey]) && !is_string($_GET[$filterKey])) {
+                Response::json(false, 422, "Parameter filter tidak valid.");
+                return;
+            }
+        }
+        $opd = (string)($_GET['opd'] ?? '');
+        $installStatus = (string)($_GET['install'] ?? 'semua');
+        $syncStatus = (string)($_GET['sync'] ?? 'semua'); // Filter baru untuk status sinkronisasi KV
+        $search = (string)($_GET['search'] ?? '');
 
         $sql = "SELECT p.nama_pegawai, p.nip, p.perangkat_daerah, p.jabatan, p.nik, p.jenis_asn, p.last_login, p.kv_sync_status, p.role
                 FROM " . DB_TBL_PREFIX . "data_pegawai p";
