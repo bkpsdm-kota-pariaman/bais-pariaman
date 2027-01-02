@@ -2644,16 +2644,6 @@ Content-Type: application/pdf
 }
 ```
 
-**Output Error (`status: false`):**
-```json
-{
-  "status": false,
-  "code": 429,
-  "message": "Anda hanya dapat mengubah profil sekali dalam sebulan. Perubahan berikutnya dapat dilakukan setelah 01 October 2026. Hubungi BKPSDM Kota Pariaman jika perlu perubahan mendesak.",
-  "data": null
-}
-```
-
 ---
 
 ### 10.4 List Pegawai (Admin)
