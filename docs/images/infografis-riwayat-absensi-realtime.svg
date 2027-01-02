@@ -1,0 +1,207 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1990" viewBox="0 0 1200 1990" font-family="'Segoe UI', Arial, Helvetica, sans-serif">
+  <defs>
+    <linearGradient id="headerGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#991b1b"/>
+      <stop offset="1" stop-color="#dc2626"/>
+    </linearGradient>
+    <filter id="cardShadow" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#7f1d1d" flood-opacity="0.10"/>
+    </filter>
+    <style>
+      .step-title { font-size: 27px; font-weight: 800; fill: #1f2937; }
+      .step-body  { font-size: 20px; fill: #4b5563; }
+      .mock-title { font-size: 15px; font-weight: 700; fill: #1f2937; }
+      .mock-sub   { font-size: 13px; fill: #6b7280; }
+      .badge-text { font-size: 13px; font-weight: 800; }
+      .btn-text   { font-size: 14px; font-weight: 800; fill: #ffffff; }
+      .btn-outline-text { font-size: 14px; font-weight: 800; fill: #b91c1c; }
+      .label      { font-size: 14px; font-weight: 700; fill: #374151; }
+      .field      { font-size: 14px; fill: #4b5563; }
+    </style>
+  </defs>
+
+  <!-- Background -->
+  <rect x="0" y="0" width="1200" height="1990" fill="#f6f1f1"/>
+
+  <!-- Header -->
+  <rect x="0" y="0" width="1200" height="300" fill="url(#headerGrad)"/>
+  <rect x="0" y="300" width="1200" height="10" fill="#facc15"/>
+
+  <rect x="70" y="52" width="168" height="40" rx="20" fill="#facc15"/>
+  <text x="154" y="79" text-anchor="middle" font-size="18" font-weight="800" fill="#7f1d1d" letter-spacing="1.5">FITUR BARU</text>
+
+  <text x="70" y="150" font-size="42" font-weight="800" fill="#ffffff">Update Aplikasi BAIS PARIAMAN</text>
+  <text x="70" y="194" font-size="28" font-weight="800" fill="#facc15">versi v6.2.77</text>
+  <text x="286" y="194" font-size="28" font-weight="700" fill="#ffffff">— Riwayat Absensi Real-time</text>
+  <text x="70" y="236" font-size="20" fill="#fee2e2">Kehadiran real-time dari database, plus konfirmasi</text>
+  <text x="70" y="264" font-size="20" fill="#fee2e2">ketidakhadiran tanpa absensi cadangan.</text>
+
+  <!-- Header right mini mockup -->
+  <g filter="url(#cardShadow)">
+    <rect x="860" y="48" width="280" height="204" rx="22" fill="#ffffff"/>
+    <text x="880" y="86" font-size="16" font-weight="800" fill="#b91c1c">Riwayat Absensi</text>
+
+    <rect x="880" y="100" width="240" height="56" rx="12" fill="#f9fafb" stroke="#e5e7eb"/>
+    <text x="894" y="124" class="mock-title">Apel Pagi</text>
+    <text x="894" y="144" class="mock-sub">5 Desember 2026</text>
+    <rect x="1062" y="113" width="46" height="24" rx="7" fill="#fee2e2" stroke="#fecaca"/>
+    <text x="1085" y="130" text-anchor="middle" class="badge-text" fill="#b91c1c">Alpa</text>
+
+    <rect x="880" y="168" width="240" height="56" rx="12" fill="#f9fafb" stroke="#e5e7eb"/>
+    <text x="894" y="192" class="mock-title">Upacara Bendera</text>
+    <text x="894" y="212" class="mock-sub">2 Desember 2026</text>
+    <rect x="1062" y="181" width="46" height="24" rx="7" fill="#dcfce7" stroke="#bbf7d0"/>
+    <text x="1085" y="198" text-anchor="middle" class="badge-text" fill="#15803d">Hadir</text>
+  </g>
+
+  <!-- STEP 1 -->
+  <g filter="url(#cardShadow)">
+    <rect x="60" y="350" width="1080" height="280" rx="26" fill="#ffffff" stroke="#efe2e2"/>
+  </g>
+  <circle cx="128" cy="490" r="38" fill="#b91c1c"/>
+  <text x="128" y="503" text-anchor="middle" font-size="36" font-weight="800" fill="#ffffff">1</text>
+  <text x="190" y="446" class="step-title">Ambil Absensi, lalu Muat Ulang</text>
+  <text x="190" y="486" class="step-body">Selesai absen tetapi status masih</text>
+  <text x="190" y="516" class="step-body"><tspan font-weight="800" fill="#b91c1c">Alpa</tspan>? Buka bagian Riwayat Absensi,</text>
+  <text x="190" y="546" class="step-body">lalu tekan tombol <tspan font-weight="800" fill="#1f2937">Muat Ulang</tspan>.</text>
+  <text x="190" y="584" font-size="16" fill="#9ca3af">Data diambil ulang dari server.</text>
+
+  <!-- Step 1 mockup -->
+  <rect x="730" y="380" width="370" height="220" rx="20" fill="#f9fafb" stroke="#e5e7eb"/>
+  <text x="754" y="414" font-size="16" font-weight="800" fill="#1f2937">Riwayat Absensi</text>
+  <rect x="754" y="428" width="322" height="64" rx="12" fill="#ffffff" stroke="#e5e7eb"/>
+  <text x="770" y="456" class="mock-title">Pembukaan Turnamen</text>
+  <text x="770" y="478" class="mock-sub">5 Desember 2026</text>
+  <rect x="1014" y="441" width="50" height="26" rx="7" fill="#fee2e2" stroke="#fecaca"/>
+  <text x="1039" y="459" text-anchor="middle" class="badge-text" fill="#b91c1c">Alpa</text>
+
+  <rect x="754" y="506" width="140" height="40" rx="10" fill="#ffffff" stroke="#fecaca"/>
+  <text x="824" y="532" text-anchor="middle" class="btn-outline-text">Muat Ulang</text>
+  <rect x="906" y="506" width="170" height="40" rx="10" fill="#b91c1c"/>
+  <text x="991" y="532" text-anchor="middle" class="btn-text">Lihat Selengkapnya</text>
+  <text x="754" y="574" class="mock-sub">Tekan Muat Ulang untuk ambil data terbaru.</text>
+
+  <!-- STEP 2 -->
+  <g filter="url(#cardShadow)">
+    <rect x="60" y="658" width="1080" height="280" rx="26" fill="#ffffff" stroke="#efe2e2"/>
+  </g>
+  <circle cx="128" cy="798" r="38" fill="#b91c1c"/>
+  <text x="128" y="811" text-anchor="middle" font-size="36" font-weight="800" fill="#ffffff">2</text>
+  <text x="190" y="754" class="step-title">Data Absensi Tampil Real-time</text>
+  <text x="190" y="794" class="step-body">Riwayat absensi langsung muncul sesuai</text>
+  <text x="190" y="824" class="step-body">data terbaru di database — tanpa perlu</text>
+  <text x="190" y="854" class="step-body">memuat ulang seluruh aplikasi.</text>
+  <text x="190" y="892" font-size="16" fill="#9ca3af">Status Hadir, Alpa, Cuti, Dinas Luar, dan lainnya.</text>
+
+  <!-- Step 2 mockup -->
+  <rect x="730" y="688" width="370" height="220" rx="20" fill="#f9fafb" stroke="#e5e7eb"/>
+  <text x="754" y="722" font-size="16" font-weight="800" fill="#1f2937">Riwayat Absensi</text>
+  <rect x="754" y="736" width="322" height="56" rx="12" fill="#ffffff" stroke="#e5e7eb"/>
+  <text x="770" y="760" class="mock-title">Upacara Bendera</text>
+  <text x="770" y="781" class="mock-sub">2 Desember 2026</text>
+  <rect x="1014" y="748" width="50" height="26" rx="7" fill="#dcfce7" stroke="#bbf7d0"/>
+  <text x="1039" y="766" text-anchor="middle" class="badge-text" fill="#15803d">Hadir</text>
+
+  <rect x="754" y="802" width="322" height="56" rx="12" fill="#ffffff" stroke="#e5e7eb"/>
+  <text x="770" y="826" class="mock-title">Apel Pagi</text>
+  <text x="770" y="847" class="mock-sub">5 Desember 2026</text>
+  <rect x="1014" y="814" width="50" height="26" rx="7" fill="#fee2e2" stroke="#fecaca"/>
+  <text x="1039" y="832" text-anchor="middle" class="badge-text" fill="#b91c1c">Alpa</text>
+
+  <text x="754" y="888" class="mock-sub">Data terbaru dari server aplikasi.</text>
+
+  <!-- STEP 3 -->
+  <g filter="url(#cardShadow)">
+    <rect x="60" y="966" width="1080" height="280" rx="26" fill="#ffffff" stroke="#efe2e2"/>
+  </g>
+  <circle cx="128" cy="1106" r="38" fill="#b91c1c"/>
+  <text x="128" y="1119" text-anchor="middle" font-size="36" font-weight="800" fill="#ffffff">3</text>
+  <text x="190" y="1062" class="step-title">Konfirmasi Ketidakhadiran</text>
+  <text x="190" y="1102" class="step-body">Tekan <tspan font-weight="800" fill="#1f2937">Lihat Selengkapnya</tspan> pada riwayat,</text>
+  <text x="190" y="1132" class="step-body">pilih kegiatan berstatus <tspan font-weight="800" fill="#b91c1c">Alpa</tspan>, lalu tekan</text>
+  <text x="190" y="1162" class="step-body">tombol <tspan font-weight="800" fill="#b91c1c">Konfirmasi Ketidakhadiran</tspan>.</text>
+  <text x="190" y="1200" font-size="16" fill="#9ca3af">Tombol tersedia untuk kegiatan Alpa yang belum diajukan.</text>
+
+  <!-- Step 3 mockup -->
+  <rect x="730" y="996" width="370" height="220" rx="20" fill="#f9fafb" stroke="#e5e7eb"/>
+  <rect x="754" y="1016" width="322" height="138" rx="14" fill="#ffffff" stroke="#e5e7eb"/>
+  <text x="772" y="1046" class="mock-title">Pembukaan Turnamen</text>
+  <rect x="1014" y="1028" width="50" height="26" rx="7" fill="#fee2e2" stroke="#fecaca"/>
+  <text x="1039" y="1046" text-anchor="middle" class="badge-text" fill="#b91c1c">Alpa</text>
+  <text x="772" y="1072" class="mock-sub">5 Desember 2026  •  Kode: C88382</text>
+  <rect x="772" y="1084" width="92" height="24" rx="7" fill="#f3f4f6" stroke="#e5e7eb"/>
+  <text x="818" y="1101" text-anchor="middle" font-size="12" font-weight="800" fill="#374151">ALPA</text>
+  <rect x="772" y="1116" width="286" height="28" rx="9" fill="#b91c1c"/>
+  <text x="915" y="1135" text-anchor="middle" font-size="13" font-weight="800" fill="#ffffff">Konfirmasi Ketidakhadiran</text>
+  <text x="754" y="1186" class="mock-sub">Tombol ada di kartu riwayat lengkap.</text>
+
+  <!-- STEP 4 -->
+  <g filter="url(#cardShadow)">
+    <rect x="60" y="1274" width="1080" height="290" rx="26" fill="#ffffff" stroke="#efe2e2"/>
+  </g>
+  <circle cx="128" cy="1414" r="38" fill="#b91c1c"/>
+  <text x="128" y="1427" text-anchor="middle" font-size="36" font-weight="800" fill="#ffffff">4</text>
+  <text x="190" y="1370" class="step-title">Unggah Bukti Dukung, Kirim</text>
+  <text x="190" y="1410" class="step-body">Pilih status, isi keterangan, dan unggah bukti</text>
+  <text x="190" y="1440" class="step-body">dukung berupa <tspan font-weight="800" fill="#1f2937">foto atau PDF maksimal 1 MB</tspan>.</text>
+  <text x="190" y="1470" class="step-body">Tekan <tspan font-weight="800" fill="#b91c1c">Kirim Konfirmasi</tspan> → menunggu verifikasi.</text>
+  <text x="190" y="1508" font-size="16" fill="#9ca3af">Status terbaru tampil di riwayat setelah dikirim.</text>
+
+  <!-- Step 4 mockup -->
+  <rect x="730" y="1284" width="370" height="270" rx="20" fill="#f9fafb" stroke="#e5e7eb"/>
+  <text x="754" y="1320" class="label">Status Kehadiran</text>
+  <rect x="754" y="1330" width="322" height="32" rx="9" fill="#ffffff" stroke="#e5e7eb"/>
+  <text x="768" y="1352" class="field">Cuti</text>
+  <text x="754" y="1396" class="label">Keterangan</text>
+  <rect x="754" y="1406" width="322" height="32" rx="9" fill="#ffffff" stroke="#e5e7eb"/>
+  <text x="768" y="1428" class="field">Cuti tahunan</text>
+  <text x="754" y="1472" class="label">Bukti Dukung</text>
+  <rect x="754" y="1482" width="322" height="32" rx="9" fill="#ffffff" stroke="#e5e7eb"/>
+  <text x="768" y="1504" class="field">bukti.pdf  •  maks. 1 MB</text>
+  <rect x="754" y="1520" width="322" height="28" rx="9" fill="#b91c1c"/>
+  <text x="915" y="1539" text-anchor="middle" font-size="12" font-weight="800" fill="#ffffff">KIRIM KONFIRMASI</text>
+
+  <!-- Bottom callout -->
+  <g filter="url(#cardShadow)">
+    <rect x="60" y="1600" width="1080" height="160" rx="24" fill="#fffbeb" stroke="#fde68a"/>
+  </g>
+  <rect x="60" y="1600" width="12" height="160" rx="6" fill="#f59e0b"/>
+  <text x="100" y="1644" font-size="24" font-weight="800" fill="#92400e">Pengganti Absensi Cadangan</text>
+  <text x="100" y="1678" font-size="19" fill="#78350f">ASN yang terkendala teknis atau berhalangan dapat mengonfirmasi ketidakhadiran</text>
+  <text x="100" y="1706" font-size="19" fill="#78350f">dengan bukti dukung, tanpa harus membuka halaman absensi cadangan.</text>
+
+  <!-- Chips -->
+  <g font-size="15" font-weight="700" fill="#92400e">
+    <rect x="100" y="1720" width="130" height="30" rx="15" fill="#ffffff" stroke="#fcd34d"/>
+    <text x="165" y="1741" text-anchor="middle">Kamera hitam</text>
+
+    <rect x="240" y="1720" width="115" height="30" rx="15" fill="#ffffff" stroke="#fcd34d"/>
+    <text x="297" y="1741" text-anchor="middle">GPS rusak</text>
+
+    <rect x="365" y="1720" width="70" height="30" rx="15" fill="#ffffff" stroke="#fcd34d"/>
+    <text x="400" y="1741" text-anchor="middle">Cuti</text>
+
+    <rect x="445" y="1720" width="115" height="30" rx="15" fill="#ffffff" stroke="#fcd34d"/>
+    <text x="502" y="1741" text-anchor="middle">Dinas luar</text>
+
+    <rect x="570" y="1720" width="210" height="30" rx="15" fill="#ffffff" stroke="#fcd34d"/>
+    <text x="675" y="1741" text-anchor="middle">Alasan penting lainnya</text>
+  </g>
+
+  <!-- Footer -->
+  <g filter="url(#cardShadow)">
+    <rect x="60" y="1775" width="1080" height="130" rx="24" fill="#fef2f2" stroke="#fecaca"/>
+  </g>
+  <rect x="60" y="1775" width="12" height="130" rx="6" fill="#dc2626"/>
+  <circle cx="120" cy="1817" r="16" fill="#dc2626"/>
+  <text x="120" y="1824" text-anchor="middle" font-size="20" font-weight="800" fill="#ffffff">!</text>
+  <text x="150" y="1826" font-size="22" font-weight="800" fill="#991b1b">PENTING — Update Data Profil ASN</text>
+  <text x="110" y="1862" font-size="18" fill="#7f1d1d">Selalu perbarui data profil di BAIS Pariaman dengan menekan tombol</text>
+  <text x="110" y="1888" font-size="18" fill="#7f1d1d">EDIT PROFIL agar data OPD, jabatan, dan kepegawaian Anda selalu akurat.</text>
+  <rect x="880" y="1815" width="220" height="48" rx="12" fill="#b91c1c"/>
+  <text x="990" y="1845" text-anchor="middle" font-size="17" font-weight="800" fill="#ffffff">EDIT PROFIL</text>
+
+  <!-- Footer -->
+  <text x="600" y="1955" text-anchor="middle" font-size="18" font-weight="700" fill="#9ca3af">BAIS Pariaman  •  BKPSDM Kota Pariaman</text>
+</svg>
